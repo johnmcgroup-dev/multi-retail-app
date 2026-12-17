@@ -815,3 +815,53 @@ header h1 { margin-bottom: 0.25rem; font-size: 1.4rem; }
 }
 .current-user-tenant { font-size: 0.85rem; color: var(--muted); }
 .scan-msg { margin: 0.4rem 0 0.6rem; font-weight: 600; }
+
+/* --- Camera scanning --- */
+.search-with-camera { display: flex; gap: 0.5rem; align-items: stretch; }
+.camera-btn { white-space: nowrap; }
+.camera-modal { width: 460px; }
+.camera-video {
+  width: 100%;
+  max-height: 55vh;
+  background: #000;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+/* --- Pictures --- */
+.img-thumb { border-radius: 6px; object-fit: cover; background: var(--border); flex-shrink: 0; }
+.img-thumb-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--border);
+  color: var(--muted);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.name-cell { display: flex; align-items: center; gap: 0.6rem; }
+.image-picker { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.image-picker.compact { gap: 0.5rem; flex-wrap: nowrap; }
+.image-picker-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.image-picker-error { font-size: 0.8rem; }
+.pos-search-result { flex-direction: row; align-items: center; gap: 0.6rem; }
+.psr-text { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; }
+
+/* --- Passwords and recovery --- */
+.password-input-row { display: flex; gap: 0.5rem; align-items: center; }
+.password-input-row .modal-input { flex: 1; }
+.pw-hint { margin: 0.2rem 0 0.4rem; font-size: 0.8rem; }
+.recovery-code {
+  font-size: 1.3rem;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+  padding: 0.7rem 0.9rem;
+  margin: 0.8rem 0;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  text-align: center;
+  user-select: all;
+}
+.account-modal { width: 420px; max-height: 90vh; overflow-y: auto; }
+.account-modal h4 { margin: 0.6rem 0 0.2rem; }

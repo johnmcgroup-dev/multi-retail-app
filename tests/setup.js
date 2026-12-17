@@ -5,6 +5,7 @@
 import 'fake-indexeddb/auto';
 import { vi } from 'vitest';
 import path from 'node:path';
+import { __setIterationsForTests } from '../src/db/passwords';
 
 const store = new Map();
 globalThis.localStorage = {
@@ -20,3 +21,6 @@ vi.mock('sql.js', async () => {
   const wasm = path.resolve('node_modules/sql.js/dist/sql-wasm.wasm');
   return { default: (cfg) => init({ ...cfg, locateFile: () => wasm }) };
 });
+
+// Password hashing is deliberately slow in real use; keep the tests fast.
+__setIterationsForTests(1000);

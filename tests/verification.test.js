@@ -5,12 +5,14 @@ import {
   createInviteCode, joinWithInviteCode, isValidEmail,
 } from '../src/db/users';
 import { getCurrentUser, logout } from '../src/db/session';
+import { TEST_PASSWORD, loginAs } from './helpers';
 
 let owner;
+const P = TEST_PASSWORD;
 
 beforeAll(async () => {
   await initDatabase();
-  await createSuperAdmin({ name: 'Dev', email: 'Dev@X.com' });
+  await createSuperAdmin({ name: 'Dev', email: 'Dev@X.com', password: P });
   logout();
 });
 
@@ -26,27 +28,27 @@ describe('what counts as an email address', () => {
     }
   });
 
-  it('sign-up, join and super-admin setup all refuse an invalid address', async () => {
-    await expect(signUpAsNewTenantOwner({ tenantName: 'X', name: 'X', email: 'jargon' })).rejects.toThrow(/valid email/);
-    await expect(joinWithInviteCode({ code: 'AAAA-BBBB', name: 'X', email: 'a@b' })).rejects.toThrow(/Invite code not found|valid email/);
+  it('sign-up and join refuse an invalid address', async () => {
+    await expect(signUpAsNewTenantOwner({ tenantName: 'X', name: 'X', email: 'jargon', password: P })).rejects.toThrow(/valid email/);
+    await expect(joinWithInviteCode({ code: 'AAAA-BBBB', name: 'X', email: 'a@b', password: P })).rejects.toThrow(/Invite code not found|valid email/);
     expect(query(`SELECT id FROM tenants`)).toHaveLength(0); // nothing was created by the refused sign-up
   });
 });
 
 describe('signing up requires verifying the email first', () => {
   it('creates the account but does NOT log the person in, and login is refused', async () => {
-    const r = await signUpAsNewTenantOwner({ tenantName: 'Acme', name: 'Alice', email: ' Alice@Acme.com ' });
+    const r = await signUpAsNewTenantOwner({ tenantName: 'Acme', name: 'Alice', email: ' Alice@Acme.com ', password: P });
     owner = r;
     expect(r.verificationRequired).toBe(true);
     expect(r.devCode).toMatch(/^\d{6}$/);
     expect(getCurrentUser()).toBeNull();
     expect(verifiedFlag('alice@acme.com')).toBe(0);
-    await expect(loginByEmail('alice@acme.com')).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
+    await expect(loginByEmail('alice@acme.com', P)).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
     expect(getCurrentUser()).toBeNull();
   });
 
   it('a duplicate address is refused whatever its capitalisation', async () => {
-    await expect(signUpAsNewTenantOwner({ tenantName: 'B', name: 'B', email: 'ALICE@acme.com' })).rejects.toThrow(/already exists/);
+    await expect(signUpAsNewTenantOwner({ tenantName: 'B', name: 'B', email: 'ALICE@acme.com', password: P })).rejects.toThrow(/already exists/);
   });
 
   it('wrong codes are counted, and after 5 the code is dead even if you then get it right', async () => {
@@ -77,9 +79,10 @@ describe('signing up requires verifying the email first', () => {
   it('the right code verifies the account AND logs in; login works from then on', async () => {
     const user = await verifyEmail({ email: 'alice@acme.com', code: owner.devCode });
     expect(user.email_verified).toBe(1);
+    expect(user).not.toHaveProperty('password_hash');
     expect(getCurrentUser()).toMatchObject({ email: 'alice@acme.com', role: 'owner' });
     logout();
-    await expect(loginByEmail('alice@acme.com')).resolves.toMatchObject({ role: 'owner' });
+    await expect(loginByEmail('alice@acme.com', P)).resolves.toMatchObject({ role: 'owner' });
   });
 
   it('verification cannot be used as a password-free login for an account that is already verified', async () => {
@@ -93,15 +96,15 @@ describe('signing up requires verifying the email first', () => {
 
 describe('staff joining with an invite code verify too', () => {
   it('the invite is used up, but the staff member cannot log in until verified', async () => {
-    await loginByEmail('alice@acme.com');
-    const code = await createInviteCode({ tenantId: owner.tenantId, role: 'cashier', createdByUserId: owner.userId });
+    await loginAs('alice@acme.com');
+    const code = await createInviteCode({ tenantId: owner.tenantId, role: 'cashier' });
     logout();
-    const r = await joinWithInviteCode({ code, name: 'Chidi', email: 'chidi@acme.com' });
+    const r = await joinWithInviteCode({ code, name: 'Chidi', email: 'chidi@acme.com', password: P });
     expect(r.verificationRequired).toBe(true);
     expect(getCurrentUser()).toBeNull();
     expect(query(`SELECT used_by FROM invite_codes WHERE code = ?`, [code])[0].used_by).toBe(r.userId);
-    await expect(loginByEmail('chidi@acme.com')).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
-    await expect(joinWithInviteCode({ code, name: 'Eve', email: 'eve@acme.com' })).rejects.toThrow(/already been used/);
+    await expect(loginByEmail('chidi@acme.com', P)).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
+    await expect(joinWithInviteCode({ code, name: 'Eve', email: 'eve@acme.com', password: P })).rejects.toThrow(/already been used/);
 
     await verifyEmail({ email: 'chidi@acme.com', code: r.devCode });
     expect(getCurrentUser()).toMatchObject({ email: 'chidi@acme.com', role: 'cashier', tenant_id: owner.tenantId });
@@ -112,6 +115,6 @@ describe('the super admin and existing accounts', () => {
   it('the first (super admin) account is verified from the start and can log in', async () => {
     logout();
     expect(verifiedFlag('dev@x.com')).toBe(1);
-    await expect(loginByEmail('DEV@x.com')).resolves.toMatchObject({ role: 'super_admin' });
+    await expect(loginByEmail('DEV@x.com', P)).resolves.toMatchObject({ role: 'super_admin' });
   });
 });

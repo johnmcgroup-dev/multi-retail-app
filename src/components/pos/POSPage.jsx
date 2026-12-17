@@ -5,7 +5,7 @@ import VarietyPickerModal from './VarietyPickerModal';
 import CartPanel from './CartPanel';
 import Invoice from '../invoice/Invoice';
 import AddStockModal from './AddStockModal';
-import { listVarietiesForProduct, PIECE_NAME } from '../../db/varieties';
+import { unitForScan } from '../../db/search';
 
 export default function POSPage() {
   const [cartItems, setCartItems] = useState([]);
@@ -44,16 +44,16 @@ export default function POSPage() {
 
   // A scanned barcode / QR code: one Piece goes straight into the cart, and
   // scanning the same item again simply raises its quantity. Stock limits apply.
-  async function handleScan(product) {
-    const piece = listVarietiesForProduct(product.id).find((v) => v.name === PIECE_NAME);
+  async function handleScan(match) {
+    const unit = unitForScan(match); // the unit this code stands for (a Carton barcode = a Carton)
     try {
-      await addToCart(product, piece, 1);
+      await addToCart(match, unit, 1);
       refreshCart();
       bumpRefresh();
-      const line = listCart().find((i) => i.product_id === product.id && i.variety_id === piece.id);
-      setScanMessage({ ok: true, text: `${product.name} - ${line ? line.quantity : 1} in cart` });
+      const line = listCart().find((i) => i.product_id === match.id && i.variety_id === unit.id);
+      setScanMessage({ ok: true, text: `${match.name}${unit.name !== 'Piece' ? ` (${unit.name})` : ''} - ${line ? line.quantity : 1} in cart` });
     } catch (err) {
-      setScanMessage({ ok: false, text: `${product.name}: ${err.message}` });
+      setScanMessage({ ok: false, text: `${match.name}: ${err.message}` });
     }
   }
 
@@ -107,6 +107,7 @@ export default function POSPage() {
         onQuickAddStock={openAddStock}
         onScan={handleScan}
         onScanMiss={handleScanMiss}
+        scanMessage={scanMessage}
         refreshSignal={refreshSignal}
       />
       {scanMessage && <p className={scanMessage.ok ? 'saved-msg scan-msg' : 'modal-error scan-msg'}>{scanMessage.text}</p>}

@@ -1,6 +1,7 @@
 import { query, run } from './database';
 import { newId } from './id';
 import { getCurrentTenantId } from './session';
+import { removeImage } from './images';
 
 const PLACEHOLDER_CATEGORIES = ['General', 'Beverages', 'Groceries', 'Household'];
 
@@ -25,8 +26,10 @@ export async function updateCategory(id, name) {
 // Deleting a category must not break the products that used it - they fall
 // back to "No category" rather than the delete failing or leaving a dangling reference.
 export async function deleteCategory(id) {
+  const pic = query(`SELECT image_id FROM categories WHERE id = ? AND tenant_id = ?`, [id, getCurrentTenantId()])[0]?.image_id;
   await run(`UPDATE products SET category_id = NULL WHERE category_id = ?`, [id]);
   await run(`DELETE FROM categories WHERE id = ? AND tenant_id = ?`, [id, getCurrentTenantId()]);
+  if (pic) await removeImage(pic); // and its picture
 }
 
 // Seeds a few placeholder categories the first time, so the Product page isn't

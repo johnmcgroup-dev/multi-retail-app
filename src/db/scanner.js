@@ -31,3 +31,25 @@ export function looksLikeScan(value, stamps) {
   }
   return true;
 }
+
+// --- Phone / webcam scanning ---
+
+// A camera looks at the code many times a second. Without this, holding one item
+// in front of it would add it dozens of times. A code counts once while it stays
+// in view; it counts again only after it has left the picture for `gapMs` (move
+// the item away and bring the next one) - or immediately if it is a different code.
+export function createScanDebouncer(gapMs = 900) {
+  let lastCode = null;
+  let lastSeenAt = 0;
+  return {
+    accept(code, now = Date.now()) {
+      const stillInView = code === lastCode && now - lastSeenAt < gapMs;
+      lastCode = code;
+      lastSeenAt = now;
+      return !stillInView;
+    },
+  };
+}
+
+// The barcode types the camera looks for (names from the ZXing library).
+export const SCAN_FORMATS = ['EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'CODE_128', 'CODE_39', 'ITF', 'QR_CODE', 'DATA_MATRIX'];

@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL CHECK (role IN ('super_admin','owner','admin','manager','cashier')),
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','invited','suspended')),
   email_verified INTEGER NOT NULL DEFAULT 0, -- must be 1 before the person can log in
+  password_hash TEXT,                        -- salted PBKDF2 hash. The password itself is never stored.
+  must_change_password INTEGER NOT NULL DEFAULT 0, -- set after an admin reset: they must choose their own
+  password_changed_at TEXT,
+  recovery_hash TEXT,                        -- Super Admin only: hash of the offline recovery code
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -63,7 +67,8 @@ CREATE TABLE IF NOT EXISTS invite_codes (
 CREATE TABLE IF NOT EXISTS categories (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  image_id TEXT
 );
 
 -- PRODUCTS: the core item record
@@ -78,6 +83,7 @@ CREATE TABLE IF NOT EXISTS products (
   quantity REAL NOT NULL DEFAULT 0,  -- base stock quantity (in "Piece" units)
   base_price REAL NOT NULL DEFAULT 0,
   cost_price REAL,  -- optional standard cost per base (Piece) unit, used until purchases give a real average
+  image_id TEXT,    -- the product's photo (the picture itself is kept separately, see `images`)
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   deleted_at TEXT  -- soft delete, needed later for sync conflict handling
@@ -351,6 +357,57 @@ CREATE TABLE IF NOT EXISTS purchase_receipt_items (
   receipt_id TEXT NOT NULL REFERENCES purchase_receipts(id),
   purchase_order_item_id TEXT NOT NULL REFERENCES purchase_order_items(id),
   quantity_received REAL NOT NULL
+);
+
+-- PRODUCT CODES: extra barcodes / QR codes for a product, on top of its main
+-- barcode and SKU. A code can belong to one specific UNIT (e.g. the barcode
+-- printed on a Carton), so scanning it adds that unit; with no unit it means the
+-- default unit (Piece). A code must be unique across the whole business.
+CREATE TABLE IF NOT EXISTS product_codes (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  product_id TEXT NOT NULL REFERENCES products(id),
+  variety_id TEXT REFERENCES product_varieties(id),
+  code TEXT NOT NULL,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- IMAGES: one row per picture (product or category photo). The picture's bytes
+-- are NOT stored here - they live in a separate browser store (see images.js) so
+-- this database file, which is re-saved after every change, stays small and fast.
+-- When the cloud layer arrives the bytes move to file storage and this row stays.
+CREATE TABLE IF NOT EXISTS images (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  mime TEXT NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  bytes INTEGER NOT NULL,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- SESSIONS: one row per logged-in browser. The browser holds a long random token;
+-- being logged in means that token matches a live row here. Rows expire, die when
+-- the person logs out or changes/resets their password, and stop working at once
+-- if the account is suspended.
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  last_active_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+-- LOGIN ATTEMPTS: failed logins per email address (whether or not the account
+-- exists), so repeated wrong guesses lock that address for a while.
+CREATE TABLE IF NOT EXISTS login_attempts (
+  email TEXT PRIMARY KEY,
+  failures INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 -- SYNC METADATA: every table that needs offline<->cloud sync gets a row here

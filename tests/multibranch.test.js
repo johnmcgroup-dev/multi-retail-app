@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDatabase, query, runBatch } from '../src/db/database';
-import { createSuperAdmin, loginByEmail, createInviteCode } from '../src/db/users';
-import { signUpVerified, joinVerified } from './helpers';
+import { createSuperAdmin, createInviteCode } from '../src/db/users';
+import { TEST_PASSWORD, joinVerified, loginAs, signUpVerified } from './helpers';
 import { listBranches, addBranch, setBranchActive } from '../src/db/branches';
 import { addProduct, listProducts, getProduct, addStock } from '../src/db/products';
 import { searchProducts } from '../src/db/search';
@@ -19,7 +19,7 @@ const stockAt = (branchId) => listProductStockByBranch(productId).find((r) => r.
 
 beforeAll(async () => {
   await initDatabase();
-  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com' });
+  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com', password: TEST_PASSWORD });
   A = await signUpVerified({ tenantName: 'Acme', name: 'Alice', email: 'alice@a.com' });
 });
 
@@ -121,7 +121,7 @@ describe('branch staff', () => {
   });
 
   it('the cashier only sees Lekki sales; the owner sees them per branch and combined', async () => {
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     setViewingBranchId(mainA.id);
     expect(listSales()).toHaveLength(0);
     expect(stockAt(mainA.id)).toBe(6); // untouched by Lekki's sale
@@ -134,10 +134,10 @@ describe('branch staff', () => {
   });
 
   it('carts are per user: the owner never sees the cashier\'s open cart', async () => {
-    await loginByEmail('chidi@a.com');
+    await loginAs('chidi@a.com');
     await addToCart(getProduct(productId), piece(), 1);
     expect(listCart()).toHaveLength(1);
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     setViewingBranchId(lekki.id);
     expect(listCart()).toHaveLength(0);
   });
@@ -154,12 +154,12 @@ describe('branch staff', () => {
 
   it('expenses belong to one branch; staff cannot file against another', async () => {
     await addExpense({ amount: 50, expenseDate: '2026-10-01', description: 'Main rent' });
-    await loginByEmail('chidi@a.com');
+    await loginAs('chidi@a.com');
     await addExpense({ amount: 20, expenseDate: '2026-10-01', description: 'Lekki fuel', branchId: mainA.id });
     expect(listExpenses().map((e) => e.description)).toEqual(['Lekki fuel']);
     expect(getTotalExpenses()).toBe(20);
     expect(managerMain).toBe(true);
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     setViewingBranchId(null);
     expect(getTotalExpenses()).toBe(70);
     await expect(addExpense({ amount: 5, expenseDate: '2026-10-01' })).rejects.toThrow(/Choose which branch/);
@@ -168,7 +168,7 @@ describe('branch staff', () => {
 
 describe('branch rules', () => {
   it('cannot deactivate a branch that still has active staff', async () => {
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     await expect(setBranchActive(lekki.id, false)).rejects.toThrow(/staff/);
   });
 });

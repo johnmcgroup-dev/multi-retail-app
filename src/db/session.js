@@ -1,41 +1,108 @@
 // session.js
 //
-// Until the cloud/auth server exists, "logging in" here means picking an
-// existing local user record - there are no real passwords yet. This file
-// is deliberately the ONLY place that touches localStorage, and the ONLY
-// place every other data file should ask "which tenant / which branch am I
-// scoped to right now?". When the real backend arrives, this file is what
-// gets replaced with real authentication.
+// WHO is logged in, and which tenant / branch they are working in. This file is
+// the ONLY place that touches localStorage, and the ONLY place every other data
+// file should ask "who am I, and which tenant / branch am I scoped to?".
+//
+// Being logged in means holding a long random session token that matches a live,
+// unexpired row in the sessions table. (Before, the browser stored just a user
+// id, which anyone could type in by hand to become anyone.) When the cloud server
+// arrives, this file is what gets replaced with server-issued sessions.
 
-import { query } from './database';
+import { query, run, runUnsaved } from './database';
+import { newId } from './id';
 
-const CURRENT_USER_KEY = 'stockapp_current_user_id';
+export const SESSION_STORAGE_KEY = 'stockapp_session_token';
+const LEGACY_USER_KEY = 'stockapp_current_user_id'; // the old marker: never trusted, and removed on sight
 const VIEWING_TENANT_KEY = 'stockapp_viewing_tenant_id'; // super_admin only
 const VIEWING_BRANCH_KEY = 'stockapp_viewing_branch_id'; // owner/admin/super_admin only
 const ALL_BRANCHES = 'ALL';
 
-export function getCurrentUserId() {
-  return localStorage.getItem(CURRENT_USER_KEY);
+// A session ends 12 hours after login at the latest, or sooner after 2 hours with no activity.
+export const SESSION_RULES = { ABSOLUTE_HOURS: 12, IDLE_MINUTES: 120, TOUCH_EVERY_SECONDS: 60 };
+
+function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32)); // 256 bits: unguessable
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function setCurrentUserId(userId) {
-  if (userId) localStorage.setItem(CURRENT_USER_KEY, userId);
-  else localStorage.removeItem(CURRENT_USER_KEY);
+// Called by the login functions once someone has PROVED who they are.
+export async function startSession(userId) {
+  const now = new Date();
+  const token = randomToken();
+  await run(`DELETE FROM sessions WHERE expires_at < ?`, [now.toISOString()]); // tidy up old ones
+  await run(
+    `INSERT INTO sessions (id, token, user_id, created_at, last_active_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    [newId('sess'), token, userId, now.toISOString(), now.toISOString(),
+      new Date(now.getTime() + SESSION_RULES.ABSOLUTE_HOURS * 3600000).toISOString()]
+  );
+  localStorage.removeItem(LEGACY_USER_KEY);
+  localStorage.setItem(SESSION_STORAGE_KEY, token);
+  return token;
+}
+
+export async function endAllSessions(userId) {
+  await run(`DELETE FROM sessions WHERE user_id = ?`, [userId]);
+}
+
+// Everything except the one in use right now (after a password change).
+export async function endOtherSessions(userId) {
+  await run(`DELETE FROM sessions WHERE user_id = ? AND token != ?`, [userId, localStorage.getItem(SESSION_STORAGE_KEY) || '']);
+}
+
+let lastTouch = 0;
+// Records that the person is still here, so the idle timer restarts. Cheap: it
+// writes to the live database at most once a minute and does not trigger a full save.
+export function touchSession() {
+  const token = localStorage.getItem(SESSION_STORAGE_KEY);
+  if (!token) return;
+  const now = Date.now();
+  if (now - lastTouch < SESSION_RULES.TOUCH_EVERY_SECONDS * 1000) return;
+  lastTouch = now;
+  try { runUnsaved(`UPDATE sessions SET last_active_at = ? WHERE token = ?`, [new Date(now).toISOString(), token]); } catch { /* database not ready */ }
 }
 
 export function logout() {
-  localStorage.removeItem(CURRENT_USER_KEY);
+  const token = localStorage.getItem(SESSION_STORAGE_KEY);
+  if (token) {
+    try { runUnsaved(`DELETE FROM sessions WHERE token = ?`, [token]); } catch { /* database not ready */ }
+  }
+  localStorage.removeItem(SESSION_STORAGE_KEY);
+  localStorage.removeItem(LEGACY_USER_KEY);
   localStorage.removeItem(VIEWING_TENANT_KEY);
   localStorage.removeItem(VIEWING_BRANCH_KEY);
 }
 
+// The logged-in user, or null. Valid only if the token matches a session that has
+// not expired, has not sat idle too long, and whose account is still active and
+// verified. Never includes the password hash.
 export function getCurrentUser() {
-  const id = getCurrentUserId();
-  if (!id) return null;
-  const rows = query(`SELECT * FROM users WHERE id = ?`, [id]);
-  const user = rows[0];
-  if (!user || user.status === 'suspended') return null;
+  const token = localStorage.getItem(SESSION_STORAGE_KEY);
+  if (!token) return null;
+  let row;
+  try {
+    row = query(
+      `SELECT u.id, u.tenant_id, u.branch_id, u.name, u.email, u.role, u.status, u.email_verified,
+              u.must_change_password, u.created_at, s.expires_at, s.last_active_at
+       FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`,
+      [token]
+    )[0];
+  } catch { return null; } // database not ready yet
+  if (!row) return null;
+
+  const now = Date.now();
+  if (new Date(row.expires_at).getTime() <= now) return null;
+  if (now - new Date(row.last_active_at).getTime() > SESSION_RULES.IDLE_MINUTES * 60000) return null;
+  if (row.status === 'suspended' || !row.email_verified) return null;
+
+  touchSession();
+  // eslint-disable-next-line no-unused-vars
+  const { expires_at, last_active_at, ...user } = row;
   return user;
+}
+
+export function getCurrentUserId() {
+  return getCurrentUser()?.id ?? null;
 }
 
 export function isLoggedIn() {
@@ -150,6 +217,7 @@ const PAGE_ACCESS = {
   reports: ['super_admin', 'owner', 'admin'],
   users: ['super_admin', 'owner', 'admin'],
   settings: ['super_admin', 'owner', 'admin'],
+  backup: ['super_admin'],
 };
 
 export function canAccessPage(role, pageKey) {

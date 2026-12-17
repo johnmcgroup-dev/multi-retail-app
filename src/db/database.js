@@ -80,8 +80,12 @@ export async function initDatabase() {
   return db;
 }
 
+// After a restore the saved database has been replaced; until the page reloads, the
+// OLD in-memory copy must never be written back over it.
+let frozen = false;
+
 export async function saveToDisk() {
-  if (!db) return;
+  if (!db || frozen) return;
   const bytes = db.export();
   await persistFile(bytes);
 }
@@ -124,6 +128,28 @@ export async function runBatch(statements) {
     throw err;
   }
   await saveToDisk();
+}
+
+// The whole database as one file's worth of bytes (used by backup).
+export function exportDatabase() {
+  return db.export();
+}
+
+// Opens a COPY of some database bytes for inspection, leaving the live one alone.
+export function openScratchDatabase(bytes) {
+  return new SQL.Database(bytes);
+}
+
+// Replaces the saved database with these bytes (used by restore). From this moment
+// the live in-memory copy is stale and is never saved again; the page must reload.
+export async function overwriteSavedDatabase(bytes) {
+  frozen = true;
+  await persistFile(bytes);
+}
+
+export function __resetDatabaseForTests() {
+  db = null;
+  frozen = false;
 }
 
 export function isReady() {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDatabase, query } from '../src/db/database';
-import { createSuperAdmin, loginByEmail, createInviteCode } from '../src/db/users';
-import { signUpVerified, joinVerified } from './helpers';
+import { createSuperAdmin, createInviteCode } from '../src/db/users';
+import { TEST_PASSWORD, joinVerified, loginAs, signUpVerified } from './helpers';
 import { addProduct, getProduct } from '../src/db/products';
 import { addCustomer, getCustomer, setCustomerCreditLimit, ensureWalkInCustomer } from '../src/db/customers';
 import { addToCart, completeSale, listCart, clearCart } from '../src/db/cart';
@@ -16,7 +16,7 @@ const snap = () => ({ sales: count('sales'), stock: getProduct(rice).quantity, b
 
 beforeAll(async () => {
   await initDatabase();
-  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com' });
+  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com', password: TEST_PASSWORD });
   A = await signUpVerified({ tenantName: 'Acme', name: 'Alice', email: 'alice@a.com' });
   rice = await addProduct({ name: 'Rice', quantity: 1000, base_price: 100 });
   jane = await addCustomer({ name: 'Jane' });
@@ -95,7 +95,7 @@ describe('approving a sale over the limit', () => {
   });
 
   it('an Owner can approve it, and the sale records who did', async () => {
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     await fill(5);
     const saleId = await completeSale({ customerId: jane, amountPaid: 0, overrideCreditLimit: true });
     expect(getCustomer(jane).balance).toBe(800);

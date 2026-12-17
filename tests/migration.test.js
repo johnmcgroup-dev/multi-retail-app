@@ -2,11 +2,11 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import initSqlJs from 'sql.js';
 import { initDatabase, query } from '../src/db/database';
 import { runMigrations } from '../src/db/migrations';
-import { loginByEmail } from '../src/db/users';
 import { listProducts } from '../src/db/products';
 import { listSales } from '../src/db/sales';
 import { listCart } from '../src/db/cart';
 import { getCurrentBranchId } from '../src/db/session';
+import { loginAs } from './helpers';
 
 // Builds a database shaped like the one already sitting in your browser from
 // the previous modules (no branches, stock stored on products.quantity, no
@@ -109,14 +109,14 @@ describe('upgrading an existing single-branch database', () => {
   });
 
   it('the upgraded app shows the old data through the new branch-aware code', async () => {
-    await loginByEmail('olu@legacy.com');
+    await loginAs('olu@legacy.com');
     expect(getCurrentBranchId()).toBeTruthy();
     const products = Object.fromEntries(listProducts().map((p) => [p.name, p.quantity]));
     expect(products).toEqual({ 'Legacy Rice': 25, 'Legacy Beans': 0 });
     expect(listSales()).toHaveLength(1);
     expect(listCart()).toHaveLength(1);
 
-    await loginByEmail('cy@legacy.com'); // the cashier lands in the same branch
+    await loginAs('cy@legacy.com'); // the cashier lands in the same branch
     expect(listProducts().find((p) => p.name === 'Legacy Rice').quantity).toBe(25);
   });
 });

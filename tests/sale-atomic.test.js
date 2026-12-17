@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDatabase, query, run } from '../src/db/database';
 import { createSuperAdmin } from '../src/db/users';
-import { signUpVerified } from './helpers';
+import { TEST_PASSWORD, signUpVerified } from './helpers';
 import { addProduct, getProduct } from '../src/db/products';
 import { addCustomer, getCustomer, recordPayment } from '../src/db/customers';
 import { addToCart, completeSale, listCart, clearCart } from '../src/db/cart';
@@ -30,7 +30,7 @@ function snapshot() {
 
 beforeAll(async () => {
   await initDatabase();
-  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com' });
+  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com', password: TEST_PASSWORD });
   await signUpVerified({ tenantName: 'Acme', name: 'Alice', email: 'alice@a.com' });
   productId = await addProduct({ name: 'Rice', quantity: 20, base_price: 100 });
   jane = await addCustomer({ name: 'Jane', phone: '080' });

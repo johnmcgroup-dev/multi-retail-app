@@ -3,6 +3,9 @@ import {
   loginByEmail, signUpAsNewTenantOwner, joinWithInviteCode, hasUnclaimedLegacyData, resendVerificationCode,
 } from '../../db/users';
 import VerifyEmailScreen from './VerifyEmailScreen';
+import NewPasswordScreen from './NewPasswordScreen';
+import RecoveryScreen from './RecoveryScreen';
+import PasswordField from './PasswordField';
 
 const MODES = [
   { key: 'login', label: 'Log In' },
@@ -10,39 +13,48 @@ const MODES = [
   { key: 'join', label: 'Join with Invite Code' },
 ];
 
-export default function AuthScreen({ onDone }) {
+export default function AuthScreen({ onDone, notice = '' }) {
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [pending, setPending] = useState(null); // { email, devCode } while waiting for email verification
+  const [pending, setPending] = useState(null);      // { email, devCode } while waiting for email verification
+  const [newPassword, setNewPassword] = useState(null); // { mode, email, currentPassword } when a password must be chosen
+  const [recovering, setRecovering] = useState(false);
 
-  // shared fields
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  // sign up only
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [tenantName, setTenantName] = useState('');
-  // join only
   const [code, setCode] = useState('');
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if ((mode === 'signup' || mode === 'join') && password !== confirm) {
+      setError('The two passwords do not match.');
+      return;
+    }
     setSaving(true);
     try {
       if (mode === 'login') {
-        await loginByEmail(email);
+        await loginByEmail(email, password);
         onDone();
       } else if (mode === 'signup') {
-        const r = await signUpAsNewTenantOwner({ tenantName, name, email });
+        const r = await signUpAsNewTenantOwner({ tenantName, name, email, password });
         setPending({ email, devCode: r.devCode });
       } else if (mode === 'join') {
-        const r = await joinWithInviteCode({ code, name, email });
+        const r = await joinWithInviteCode({ code, name, email, password });
         setPending({ email, devCode: r.devCode });
       }
     } catch (err) {
       if (err.code === 'EMAIL_NOT_VERIFIED') {
-        // The account exists but was never confirmed: send a fresh code and ask for it.
+        // The password was right but the email was never confirmed: send a fresh code.
         setPending({ email, devCode: await resendVerificationCode(email) });
+      } else if (err.code === 'PASSWORD_NOT_SET') {
+        setNewPassword({ mode: 'set', email });
+      } else if (err.code === 'PASSWORD_CHANGE_REQUIRED') {
+        setNewPassword({ mode: 'temp', email, currentPassword: password });
       } else {
         setError(err.message);
       }
@@ -51,30 +63,37 @@ export default function AuthScreen({ onDone }) {
     }
   }
 
+  function switchMode(next) {
+    setMode(next);
+    setError('');
+    setPassword('');
+    setConfirm('');
+  }
+
   if (pending) {
+    return <VerifyEmailScreen email={pending.email} devCode={pending.devCode} onVerified={onDone} onBack={() => setPending(null)} />;
+  }
+  if (newPassword) {
     return (
-      <VerifyEmailScreen
-        email={pending.email}
-        devCode={pending.devCode}
-        onVerified={onDone}
-        onBack={() => setPending(null)}
+      <NewPasswordScreen
+        mode={newPassword.mode} email={newPassword.email} currentPassword={newPassword.currentPassword}
+        onDone={onDone} onBack={() => { setNewPassword(null); setPassword(''); }}
       />
     );
+  }
+  if (recovering) {
+    return <RecoveryScreen onBack={() => setRecovering(false)} onDone={() => { setRecovering(false); setMode('login'); }} />;
   }
 
   return (
     <div className="auth-screen">
       <div className="auth-card">
         <h1>Wholesale/Retail Inventory with POS</h1>
+        {notice && <p className="modal-hint legacy-data-notice">{notice}</p>}
 
         <div className="auth-mode-tabs">
           {MODES.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              className={mode === m.key ? 'nav-btn active' : 'nav-btn'}
-              onClick={() => { setMode(m.key); setError(''); }}
-            >
+            <button key={m.key} type="button" className={mode === m.key ? 'nav-btn active' : 'nav-btn'} onClick={() => switchMode(m.key)}>
               {m.label}
             </button>
           ))}
@@ -83,12 +102,16 @@ export default function AuthScreen({ onDone }) {
         <form onSubmit={handleSubmit} className="auth-form">
           {mode === 'login' && (
             <>
-              <p className="modal-hint">
-                No password system yet (local-only mode) - entering a known account email logs you
-                straight in. Real authentication arrives with cloud sync.
-              </p>
               <label className="modal-label">Email</label>
-              <input type="email" className="modal-input" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input type="email" className="modal-input" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
+              <PasswordField label="Password" value={password} onChange={setPassword} />
+              <p className="modal-hint">
+                Forgot your password? Staff: ask your Owner or Admin to reset it for you. Owners: ask the Super Admin.{' '}
+                <button type="button" className="link-btn name-link" onClick={() => setRecovering(true)}>I am the Super Admin</button>
+              </p>
+              <p className="modal-hint">
+                Accounts created before passwords existed: enter your email and any password - you will be asked to create one.
+              </p>
             </>
           )}
 
@@ -110,7 +133,9 @@ export default function AuthScreen({ onDone }) {
               <label className="modal-label">Your Name</label>
               <input className="modal-input" value={name} onChange={(e) => setName(e.target.value)} required />
               <label className="modal-label">Email</label>
-              <input type="email" className="modal-input" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input type="email" className="modal-input" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
+              <PasswordField label="Password" value={password} onChange={setPassword} who={{ email, name }} showRules autoComplete="new-password" />
+              <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
             </>
           )}
 
@@ -126,7 +151,9 @@ export default function AuthScreen({ onDone }) {
               <label className="modal-label">Your Name</label>
               <input className="modal-input" value={name} onChange={(e) => setName(e.target.value)} required />
               <label className="modal-label">Email</label>
-              <input type="email" className="modal-input" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input type="email" className="modal-input" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />
+              <PasswordField label="Choose a password" value={password} onChange={setPassword} who={{ email, name }} showRules autoComplete="new-password" />
+              <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
             </>
           )}
 

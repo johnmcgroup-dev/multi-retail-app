@@ -1,4 +1,5 @@
 import { getCompanySettings } from '../db/companySettings';
+import ImageThumb from './images/ImageThumb';
 import { formatMoney } from '../db/currency';
 
 export default function ProductList({ products, onDelete, onOpen }) {
@@ -23,7 +24,8 @@ export default function ProductList({ products, onDelete, onOpen }) {
       <tbody>
         {products.map((p) => (
           <tr key={p.id}>
-            <td>
+            <td className="name-cell">
+              <ImageThumb imageId={p.image_id} size={36} label={p.name} />
               <button className="link-btn name-link" onClick={() => onOpen(p.id)}>{p.name}</button>
               {!p.varieties_configured && (
                 <span className="setup-badge" title="No sellable varieties set up yet">needs setup</span>

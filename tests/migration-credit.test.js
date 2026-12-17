@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import initSqlJs from 'sql.js';
 import { initDatabase, query } from '../src/db/database';
-import { loginByEmail } from '../src/db/users';
 import { setCustomerCreditLimit, getCustomer } from '../src/db/customers';
 import { getCompanySettings } from '../src/db/companySettings';
+import { loginAs } from './helpers';
 
 // A database as the previous version left it: customers with no credit limit,
 // company settings with no default limit, sales with no approval column.
@@ -49,7 +49,7 @@ describe('upgrading a database from before credit limits', () => {
   });
 
   it('existing customers have NO limit, so nothing about how they buy changes', async () => {
-    await loginByEmail('olu@biz.com');
+    await loginAs('olu@biz.com');
     expect(getCustomer('c1')).toMatchObject({ balance: 150, credit_limit: null });
     expect(getCompanySettings().default_credit_limit).toBeNull();
   });

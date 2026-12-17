@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import {
   listUsersForTenant, listInviteCodes, createInviteCode, revokeInviteCode,
-  updateUserRole, setUserStatus, updateUserBranch,
+  updateUserRole, setUserStatus, updateUserBranch, resetUserPassword,
 } from '../../db/users';
 import { listBranches } from '../../db/branches';
 import { getCurrentUser, getViewingTenantId } from '../../db/session';
 
 const ROLE_LABELS = { owner: 'Owner', admin: 'Admin', manager: 'Manager', cashier: 'Cashier', super_admin: 'Super Admin' };
 const ASSIGNABLE_ROLES = ['admin', 'manager', 'cashier'];
+const RANK = { super_admin: 4, owner: 3, admin: 2, manager: 1, cashier: 1 };
 
 export default function UsersPage() {
   const tenantId = getViewingTenantId();
@@ -19,6 +20,7 @@ export default function UsersPage() {
   const [inviteBranchId, setInviteBranchId] = useState(branches[0]?.id || '');
   const [justCreatedCode, setJustCreatedCode] = useState('');
   const [error, setError] = useState('');
+  const [resetResult, setResetResult] = useState(null); // { name, temp } - shown once
 
   function refresh() {
     setUsers(listUsersForTenant(tenantId));
@@ -40,6 +42,19 @@ export default function UsersPage() {
         createdByUserId: currentUser.id,
       });
       setJustCreatedCode(code);
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleReset(user) {
+    if (!window.confirm(`Reset ${user.name}'s password? They will be logged out everywhere and must choose a new one.`)) return;
+    setError('');
+    setResetResult(null);
+    try {
+      const temp = await resetUserPassword(user.id);
+      setResetResult({ name: user.name, temp });
       refresh();
     } catch (err) {
       setError(err.message);
@@ -86,6 +101,20 @@ export default function UsersPage() {
         )}
       </form>
       {error && <p className="modal-error">{error}</p>}
+      {resetResult && (
+        <div className="credit-block">
+          <p>
+            <strong>Temporary password for {resetResult.name}:</strong>{' '}
+            <span className="dev-code">{resetResult.temp}</span>{' '}
+            <button type="button" className="small-btn secondary" onClick={() => navigator.clipboard?.writeText(resetResult.temp)}>Copy</button>
+          </p>
+          <p className="modal-hint">
+            Give this to them privately. It is shown only once, and it only works to choose a new password the next
+            time they log in. They have been logged out everywhere.
+          </p>
+          <button type="button" className="link-btn" onClick={() => setResetResult(null)}>Done</button>
+        </div>
+      )}
 
       <h3>Pending / Past Invite Codes</h3>
       {invites.length === 0 ? (
@@ -137,11 +166,14 @@ export default function UsersPage() {
               <td className={u.status === 'suspended' ? 'balance-owing' : u.email_verified ? 'balance-clear' : ''}>
                 {u.status === 'suspended' ? 'suspended' : u.email_verified ? 'active' : 'awaiting email verification'}
               </td>
-              <td>
+              <td className="cart-row-actions">
                 {u.role !== 'owner' && (
                   <button className="link-btn" onClick={() => handleToggleStatus(u)}>
                     {u.status === 'suspended' ? 'Reactivate' : 'Suspend'}
                   </button>
+                )}
+                {u.id !== currentUser.id && RANK[currentUser.role] > RANK[u.role] && (
+                  <button className="link-btn name-link" onClick={() => handleReset(u)}>Reset password</button>
                 )}
               </td>
             </tr>

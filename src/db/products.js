@@ -3,6 +3,8 @@ import { newId } from './id';
 import { createDefaultVarieties, hasConfiguredVarieties } from './varieties';
 import { getCurrentTenantId, getCurrentBranchId, requireBranchId, getCurrentUser, branchFilter } from './session';
 import { PRODUCT_COLUMNS, productStockSelect, setBranchStock, stockChangeStatement } from './stock';
+import { findCodeOwner } from './codes';
+import { removeImage } from './images';
 
 // `quantity` on every product returned here is the stock at the branch being
 // viewed, or the combined total across all branches when viewing "all".
@@ -47,11 +49,8 @@ function toCost(value) {
 function assertCodeUnique(field, value, exceptId = null) {
   const v = (value || '').trim();
   if (!v) return;
-  const hit = query(
-    `SELECT name FROM products WHERE tenant_id = ? AND deleted_at IS NULL AND LOWER(${field}) = LOWER(?) AND id != ?`,
-    [getCurrentTenantId(), v, exceptId || '']
-  )[0];
-  if (hit) throw new Error(`${field === 'barcode' ? 'Barcode' : 'SKU'} "${v}" is already used by "${hit.name}".`);
+  const owner = findCodeOwner(v, { exceptProductId: exceptId });
+  if (owner) throw new Error(`${field === 'barcode' ? 'Barcode' : 'SKU'} "${v}" is already used by "${owner.name}".`);
 }
 const sameCode = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 
@@ -131,5 +130,11 @@ export function listStockAdjustments(productId) {
 }
 
 export async function deleteProduct(id) {
-  await run(`UPDATE products SET deleted_at = datetime('now') WHERE id = ? AND tenant_id = ?`, [id, getCurrentTenantId()]);
+  const pic = query(`SELECT image_id FROM products WHERE id = ? AND tenant_id = ?`, [id, getCurrentTenantId()])[0]?.image_id;
+  // A removed product gives its extra codes back, so they can be used again.
+  await runBatch([
+    { sql: `UPDATE products SET deleted_at = datetime('now'), image_id = NULL WHERE id = ? AND tenant_id = ?`, params: [id, getCurrentTenantId()] },
+    { sql: `DELETE FROM product_codes WHERE product_id = ? AND tenant_id = ?`, params: [id, getCurrentTenantId()] },
+  ]);
+  if (pic) await removeImage(pic); // and its photo
 }

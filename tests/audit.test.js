@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDatabase, query, run } from '../src/db/database';
-import { createSuperAdmin, loginByEmail, createInviteCode } from '../src/db/users';
-import { signUpVerified, joinVerified } from './helpers';
+import { createSuperAdmin, createInviteCode } from '../src/db/users';
+import { TEST_PASSWORD, joinVerified, loginAs, signUpVerified } from './helpers';
 import { addProduct, getProduct, addStock, listStockAdjustments } from '../src/db/products';
 import { addCustomer, recordPayment, listCustomerLedger } from '../src/db/customers';
 import { addToCart, completeSale } from '../src/db/cart';
@@ -16,13 +16,13 @@ const piece = () => listVarietiesForProduct(rice).find((v) => v.name === 'Piece'
 
 beforeAll(async () => {
   await initDatabase();
-  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com' });
+  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com', password: TEST_PASSWORD });
   A = await signUpVerified({ tenantName: 'Acme', name: 'Alice', email: 'alice@a.com' });
   rice = await addProduct({ name: 'Rice', quantity: 100, base_price: 100 });
   jane = await addCustomer({ name: 'Jane' });
   supplierId = await addSupplier({ name: 'Dangote' });
   for (const [role, name, email] of [['cashier', 'Chidi', 'chidi@a.com'], ['manager', 'Mary', 'mary@a.com']]) {
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     const code = await createInviteCode({ tenantId: A.tenantId, role, createdByUserId: A.userId });
     await joinVerified({ code, name, email });
   }
@@ -30,10 +30,10 @@ beforeAll(async () => {
 
 describe('every transaction records who made it', () => {
   it('sales: the cashier who rang it up, visible in the list and on the invoice record', async () => {
-    await loginByEmail('chidi@a.com');
+    await loginAs('chidi@a.com');
     await addToCart(getProduct(rice), piece(), 2);
     const bySale = await completeSale();
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     await addToCart(getProduct(rice), piece(), 1);
     const byOwner = await completeSale({ customerId: jane, amountPaid: 0 });
 
@@ -45,27 +45,27 @@ describe('every transaction records who made it', () => {
   });
 
   it('the customer account lines made by a sale or a payment carry the user too', async () => {
-    await loginByEmail('mary@a.com');
+    await loginAs('mary@a.com');
     await recordPayment(jane, 40, 'part', 'cash');
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     const rows = listCustomerLedger(jane);
     expect(rows.map((r) => [r.type, r.created_by_name])).toEqual([['sale_credit', 'Alice'], ['payment', 'Mary']]);
   });
 
   it('expenses', async () => {
-    await loginByEmail('mary@a.com');
+    await loginAs('mary@a.com');
     await addExpense({ amount: 25, expenseDate: '2026-10-01', description: 'fuel' });
     expect(listExpenses()[0]).toMatchObject({ description: 'fuel', created_by_name: 'Mary' });
   });
 
   it('stock added from POS and stock received on a purchase order', async () => {
-    await loginByEmail('chidi@a.com');
+    await loginAs('chidi@a.com');
     await addStock(rice, 5, 'top-up');
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     const piece1 = piece();
     const poId = await createPurchaseOrder({ supplierId, orderDate: '2026-10-01', items: [{ productId: rice, varietyId: piece1.id, quantity: 10, unitCost: 80 }] });
     expect(getPurchaseOrder(poId).created_by_name).toBe('Alice');
-    await loginByEmail('mary@a.com');
+    await loginAs('mary@a.com');
     await receivePurchaseOrder(poId, { lines: getPurchaseOrder(poId).items.map((i) => ({ itemId: i.id, quantity: 10 })), paidNow: 100 });
     const hist = listStockAdjustments(rice);
     expect(hist.map((h) => [h.note, h.created_by_name])).toEqual([['Received on PO-0001', 'Mary'], ['top-up', 'Chidi']]);
@@ -73,7 +73,7 @@ describe('every transaction records who made it', () => {
   });
 
   it('supplier account lines', async () => {
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     await recordSupplierPayment(supplierId, 50, 'settle', 'cash');
     const rows = listSupplierLedger(supplierId);
     expect(rows.map((r) => [r.type, r.created_by_name])).toEqual([['purchase', 'Mary'], ['payment', 'Mary'], ['payment', 'Alice']]);

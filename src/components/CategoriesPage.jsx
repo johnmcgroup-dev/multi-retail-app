@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listCategories, addCategory, updateCategory, deleteCategory } from '../db/categories';
+import { setCategoryImage } from '../db/images';
+import ImagePicker from './images/ImagePicker';
 
 export default function CategoriesPage({ onBack }) {
   const [categories, setCategories] = useState([]);
@@ -33,6 +35,11 @@ export default function CategoriesPage({ onBack }) {
     refresh();
   }
 
+  async function assignPhoto(id, imageId) {
+    await setCategoryImage(id, imageId);
+    refresh();
+  }
+
   async function handleDelete(id) {
     const confirmed = window.confirm(
       'Delete this category? Products using it will become "No category" - they will not be deleted.'
@@ -59,6 +66,7 @@ export default function CategoriesPage({ onBack }) {
       <table className="product-table">
         <thead>
           <tr>
+            <th>Photo</th>
             <th>Name</th>
             <th></th>
           </tr>
@@ -66,6 +74,7 @@ export default function CategoriesPage({ onBack }) {
         <tbody>
           {categories.map((c) => (
             <tr key={c.id}>
+              <td><ImagePicker compact imageId={c.image_id} label={c.name} onAssign={(id) => assignPhoto(c.id, id)} /></td>
               <td>
                 {editingId === c.id ? (
                   <input

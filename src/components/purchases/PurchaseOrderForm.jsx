@@ -31,9 +31,9 @@ export default function PurchaseOrderForm({ onCreated, onCancel }) {
 
   // A product chosen in the search box becomes a line, starting with 1 piece.
   // Picking the same product again just adds one more to that line.
-  function addProduct(product) {
+  function addProduct(product, preferredUnit = null) {
     const units = usableUnits(product.id);
-    const unit = units.find((v) => v.name === 'Piece') || units[0];
+    const unit = (preferredUnit && units.find((v) => v.id === preferredUnit.id)) || units.find((v) => v.name === 'Piece') || units[0];
     if (!unit) { setError(`"${product.name}" has no usable unit yet.`); return; }
     setError('');
 

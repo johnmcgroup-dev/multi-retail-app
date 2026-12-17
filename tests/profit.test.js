@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDatabase, query } from '../src/db/database';
 import { createSuperAdmin, loginByEmail, createInviteCode } from '../src/db/users';
-import { signUpVerified, joinVerified } from './helpers';
+import { TEST_PASSWORD, joinVerified, signUpVerified } from './helpers';
 import { listBranches, addBranch } from '../src/db/branches';
 import { addProduct, getProduct, updateProduct } from '../src/db/products';
 import { listVarietiesForProduct, updateParentVariety } from '../src/db/varieties';
@@ -32,7 +32,7 @@ async function sell(productId, unitName, qty) {
 
 beforeAll(async () => {
   await initDatabase();
-  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com' });
+  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com', password: TEST_PASSWORD });
   A = await signUpVerified({ tenantName: 'Acme', name: 'Alice', email: 'alice@a.com' });
   main = listBranches()[0];
   await addBranch('Lekki');

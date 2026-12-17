@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDatabase, query, run } from '../src/db/database';
-import { createSuperAdmin, loginByEmail, createInviteCode } from '../src/db/users';
-import { signUpVerified, joinVerified } from './helpers';
+import { createSuperAdmin, createInviteCode } from '../src/db/users';
+import { TEST_PASSWORD, joinVerified, loginAs, signUpVerified } from './helpers';
 import { listBranches, addBranch } from '../src/db/branches';
 import { addProduct, getProduct } from '../src/db/products';
 import { listVarietiesForProduct, updateParentVariety } from '../src/db/varieties';
@@ -34,7 +34,7 @@ function snapshot() {
 
 beforeAll(async () => {
   await initDatabase();
-  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com' });
+  await createSuperAdmin({ name: 'Dev', email: 'dev@x.com', password: TEST_PASSWORD });
   A = await signUpVerified({ tenantName: 'Acme', name: 'Alice', email: 'alice@a.com' });
   mainA = listBranches()[0];
   const id = await addBranch('Lekki');
@@ -178,7 +178,7 @@ describe('branches, roles and tenants', () => {
       .rejects.toThrow(/permission/);
     await expect(addSupplier({ name: 'Sneaky' })).rejects.toThrow(/permission/);
 
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     const mCode = await createInviteCode({ tenantId: A.tenantId, role: 'manager', branchId: lekki.id, createdByUserId: A.userId });
     await joinVerified({ code: mCode, name: 'Lola', email: 'lola@a.com' });
 
@@ -201,7 +201,7 @@ describe('branches, roles and tenants', () => {
   });
 
   it('the owner sees every branch\'s orders when viewing all, and each one is stamped with its branch', async () => {
-    await loginByEmail('alice@a.com');
+    await loginAs('alice@a.com');
     setViewingBranchId(null);
     const all = listPurchaseOrders();
     expect(all.map((p) => p.branch_name).sort()).toEqual(['Lekki', 'Main Branch', 'Main Branch', 'Main Branch']);

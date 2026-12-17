@@ -7,9 +7,13 @@ import { listProductStockByBranch } from '../db/stock';
 import { getCurrentUser, getCurrentBranchId, isElevated } from '../db/session';
 import VarietyEditor from './VarietyEditor';
 import ProductEditForm from './ProductEditForm';
+import ProductCodes from './ProductCodes';
+import ImagePicker from './images/ImagePicker';
+import { setProductImage } from '../db/images';
 
 export default function ProductDetail({ productId, onBack }) {
   const [editing, setEditing] = useState(false);
+  const [, setTick] = useState(0); // re-read the product after its photo changes
   const product = getProduct(productId);
   const categories = listCategories();
   const currencyCode = getCompanySettings().currency_code;
@@ -52,6 +56,15 @@ export default function ProductDetail({ productId, onBack }) {
         </>
       )}
 
+      <div className="variety-editor">
+        <h3>Photo</h3>
+        <ImagePicker
+          imageId={product.image_id}
+          label={product.name}
+          onAssign={async (id) => { await setProductImage(product.id, id); setTick((t) => t + 1); }}
+        />
+      </div>
+
       {isElevated(user.role) && (
         <div className="variety-editor">
           <h3>Stock by Branch</h3>
@@ -70,6 +83,8 @@ export default function ProductDetail({ productId, onBack }) {
           </table>
         </div>
       )}
+
+      <ProductCodes product={product} />
 
       <div className="variety-editor">
         <h3>Stock Additions</h3>

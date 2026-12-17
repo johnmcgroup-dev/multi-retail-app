@@ -151,6 +151,17 @@ export async function runMigrations() {
   await addColumnIfMissing('customer_ledger', 'created_by', 'TEXT');
   await addColumnIfMissing('supplier_ledger', 'created_by', 'TEXT');
 
+  // Product and category pictures
+  await addColumnIfMissing('products', 'image_id', 'TEXT');
+  await addColumnIfMissing('categories', 'image_id', 'TEXT');
+
+  // Real login. Accounts that already exist have NO password yet: each person
+  // creates theirs the next time they log in.
+  await addColumnIfMissing('users', 'password_hash', 'TEXT');
+  await addColumnIfMissing('users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumnIfMissing('users', 'password_changed_at', 'TEXT');
+  await addColumnIfMissing('users', 'recovery_hash', 'TEXT');
+
   backfillBranches();
   backfillAverageCosts();
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initDatabase, query, run } from '../src/db/database';
 import { createSuperAdmin } from '../src/db/users';
-import { signUpVerified } from './helpers';
+import { TEST_PASSWORD, signUpVerified } from './helpers';
 import { addProduct, updateProduct, getProduct } from '../src/db/products';
 import { findProductsByCode } from '../src/db/search';
 import { setViewingBranchId } from '../src/db/session';
@@ -54,7 +54,7 @@ describe('finding the product for a scanned code', () => {
   let main, lekki;
   beforeAll(async () => {
     await initDatabase();
-    await createSuperAdmin({ name: 'Dev', email: 'dev@x.com' });
+    await createSuperAdmin({ name: 'Dev', email: 'dev@x.com', password: TEST_PASSWORD });
     await signUpVerified({ tenantName: 'Acme', name: 'Alice', email: 'alice@a.com' });
     main = listBranches()[0];
     await addBranch('Lekki');

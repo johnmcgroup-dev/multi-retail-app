@@ -3,7 +3,7 @@ import { initDatabase, isReady } from './db/database';
 import { listProducts, addProduct, deleteProduct } from './db/products';
 import { listCategories, ensureSeedCategories } from './db/categories';
 import {
-  isLoggedIn, getCurrentUser, getViewingTenantId, logout, canAccessPage, clearViewingTenant, getCurrentBranchId,
+  isLoggedIn, getCurrentUser, getViewingTenantId, logout, canAccessPage, clearViewingTenant, getCurrentBranchId, touchSession,
 } from './db/session';
 import { superAdminExists, listAllTenants } from './db/users';
 import SuperAdminBootstrap from './components/auth/SuperAdminBootstrap';
@@ -20,11 +20,15 @@ import CategoriesPage from './components/CategoriesPage';
 import ExpensesPage from './components/expenses/ExpensesPage';
 import ReportsPage from './components/expenses/ReportsPage';
 import UsersPage from './components/users/UsersPage';
+import BackupPage from './components/backup/BackupPage';
+import { isBackupOverdue } from './components/backup/backupStatus';
 import BranchSwitcher from './components/branches/BranchSwitcher';
 import BranchesPage from './components/branches/BranchesPage';
 import TransfersPage from './components/branches/TransfersPage';
 import SuppliersPage from './components/purchases/SuppliersPage';
 import PurchaseOrdersPage from './components/purchases/PurchaseOrdersPage';
+import AccountModal from './components/auth/AccountModal';
+import { clearImageCache } from './components/images/ImageThumb';
 import './App.css';
 
 const NAV_ITEMS = [
@@ -40,6 +44,7 @@ const NAV_ITEMS = [
   { key: 'branches', label: 'Branches' },
   { key: 'users', label: 'Users' },
   { key: 'settings', label: 'Company Settings' },
+  { key: 'backup', label: 'Backup & Restore' },
 ];
 
 function SelectBranchNotice({ action }) {
@@ -66,6 +71,8 @@ export default function App() {
   // Bumped whenever the branch changes, so every page remounts and re-reads
   // its data for the newly selected branch.
   const [branchVersion, setBranchVersion] = useState(0);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -73,6 +80,29 @@ export default function App() {
       evaluateAuthStep();
     })();
   }, []);
+
+  // Sessions end by themselves (12 hours, or 2 hours without activity). Notice that
+  // and return to the login screen, instead of leaving a dead app open on screen.
+  useEffect(() => {
+    if (authStep !== 'app') return undefined;
+    const onActivity = () => touchSession();
+    window.addEventListener('pointerdown', onActivity);
+    window.addEventListener('keydown', onActivity);
+    const timer = setInterval(() => {
+      if (!isLoggedIn()) {
+        clearImageCache();
+        logout();
+        setReady(false);
+        setAuthNotice('Your session has ended. Please log in again.');
+        evaluateAuthStep();
+      }
+    }, 30000);
+    return () => {
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('keydown', onActivity);
+      clearInterval(timer);
+    };
+  }, [authStep]);
 
   // Browser tab title: who is signed in, and to which business.
   useEffect(() => {
@@ -137,6 +167,7 @@ export default function App() {
   }
 
   function handleLogout() {
+    clearImageCache();
     logout();
     setReady(false);
     setTab('products');
@@ -144,6 +175,7 @@ export default function App() {
   }
 
   function handleSwitchTenant() {
+    clearImageCache();
     clearViewingTenant();
     setReady(false);
     setAuthStep('tenant-pick');
@@ -156,7 +188,7 @@ export default function App() {
     return <SuperAdminBootstrap onDone={evaluateAuthStep} />;
   }
   if (authStep === 'auth') {
-    return <AuthScreen onDone={evaluateAuthStep} />;
+    return <AuthScreen notice={authNotice} onDone={() => { setAuthNotice(''); evaluateAuthStep(); }} />;
   }
   if (authStep === 'tenant-pick') {
     return <TenantPicker onPicked={enterApp} />;
@@ -195,6 +227,8 @@ export default function App() {
     page = <BranchesPage onChanged={() => setBranchVersion((v) => v + 1)} />;
   } else if (activeTab === 'users') {
     page = <UsersPage />;
+  } else if (activeTab === 'backup') {
+    page = <BackupPage />;
   } else if (activeTab === 'settings') {
     page = <CompanySettingsPage />;
   } else if (openProductId) {
@@ -235,10 +269,14 @@ export default function App() {
             <span className="current-user-role">{user.role.replace('_', ' ')}</span>
             <span className="current-user-tenant">{tenant?.name || 'All businesses'}</span>
           </span>
+          {user.role === 'super_admin' && isBackupOverdue() && (
+            <button className="link-btn danger" onClick={() => handleTabChange('backup')}>No recent backup</button>
+          )}
           <BranchSwitcher user={user} onChange={handleBranchChange} />
           {user.role === 'super_admin' && (
             <button className="link-btn name-link" onClick={handleSwitchTenant}>Switch Tenant</button>
           )}
+          <button className="link-btn name-link" onClick={() => setAccountOpen(true)}>Account</button>
           <button className="link-btn" onClick={handleLogout}>Log Out</button>
         </div>
       </div>
@@ -256,6 +294,7 @@ export default function App() {
       </nav>
 
       <div key={branchVersion}>{page}</div>
+      {accountOpen && <AccountModal user={user} onClose={() => setAccountOpen(false)} />}
     </div>
   );
 }
