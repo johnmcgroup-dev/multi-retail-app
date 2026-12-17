@@ -1,4 +1,4 @@
--- Wholesale/Retail Inventory with POS - offline-first database schema
+-- Offline-first database schema
 -- This same schema will run both in the browser (offline, via sql.js/WASM)
 -- and later on the real server (SQLite or Postgres), so data moves cleanly
 -- from offline-first local storage to cloud sync without being redesigned.
@@ -81,9 +81,10 @@ CREATE TABLE IF NOT EXISTS products (
   sku TEXT,
   category_id TEXT REFERENCES categories(id),
   quantity REAL NOT NULL DEFAULT 0,  -- base stock quantity (in "Piece" units)
-  base_price REAL NOT NULL DEFAULT 0,
-  cost_price REAL,  -- optional standard cost per base (Piece) unit, used until purchases give a real average
+  base_price INTEGER NOT NULL DEFAULT 0,
+  cost_price INTEGER,  -- optional standard cost per base (Piece) unit, used until purchases give a real average
   image_id TEXT,    -- the product's photo (the picture itself is kept separately, see `images`)
+  reorder_level REAL, -- warn when a branch's stock falls to this many base (Piece) units; NULL = no warning
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   deleted_at TEXT  -- soft delete, needed later for sync conflict handling
@@ -95,7 +96,7 @@ CREATE TABLE IF NOT EXISTS product_varieties (
   product_id TEXT NOT NULL REFERENCES products(id),
   name TEXT NOT NULL,         -- e.g. "Carton", "Half-Carton"
   qty REAL NOT NULL,          -- how many base units this variety represents
-  price REAL NOT NULL,
+  price INTEGER NOT NULL,
   is_half_variant INTEGER NOT NULL DEFAULT 0,
   parent_variety_id TEXT REFERENCES product_varieties(id), -- for Half-X auto-calc link
   is_manual_override INTEGER NOT NULL DEFAULT 0
@@ -112,7 +113,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
   variety_id TEXT NOT NULL REFERENCES product_varieties(id),
   product_name TEXT NOT NULL,   -- snapshot, so cart still reads fine even if product is renamed later
   variety_name TEXT NOT NULL,
-  unit_price REAL NOT NULL,
+  unit_price INTEGER NOT NULL,
   base_units_per_item REAL NOT NULL, -- how many base (Piece) units one of this variety consumes
   branch_id TEXT REFERENCES branches(id),  -- carts are per user AND per branch
   user_id TEXT REFERENCES users(id),
@@ -130,9 +131,9 @@ CREATE TABLE IF NOT EXISTS customers (
   phone TEXT,
   address TEXT,
   is_walkin INTEGER NOT NULL DEFAULT 0,
-  balance REAL NOT NULL DEFAULT 0,        -- positive = customer owes the company
+  balance INTEGER NOT NULL DEFAULT 0,        -- positive = customer owes the company
   loyalty_points INTEGER NOT NULL DEFAULT 0,
-  credit_limit REAL,                      -- most this customer may owe; NULL = no limit
+  credit_limit INTEGER,                      -- most this customer may owe; NULL = no limit
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -144,8 +145,8 @@ CREATE TABLE IF NOT EXISTS customer_ledger (
   customer_id TEXT NOT NULL REFERENCES customers(id),
   sale_id TEXT REFERENCES sales(id),
   type TEXT NOT NULL CHECK (type IN ('sale_credit', 'payment', 'adjustment')),
-  amount REAL NOT NULL,       -- always a positive number; 'type' gives its meaning
-  balance_after REAL NOT NULL,
+  amount INTEGER NOT NULL,       -- always a positive number; 'type' gives its meaning
+  balance_after INTEGER NOT NULL,
   payment_method TEXT,        -- only meaningful when type = 'payment'
   branch_id TEXT REFERENCES branches(id),
   created_by TEXT REFERENCES users(id),
@@ -171,9 +172,9 @@ CREATE TABLE IF NOT EXISTS loyalty_ledger (
 CREATE TABLE IF NOT EXISTS sales (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
-  total REAL NOT NULL,                        -- this sale's own total (items only)
-  amount_paid REAL NOT NULL DEFAULT 0,        -- how much of THIS sale's total was paid now
-  previous_balance_paid REAL NOT NULL DEFAULT 0, -- extra paid now that went toward old debt
+  total INTEGER NOT NULL,                        -- this sale's own total (items only)
+  amount_paid INTEGER NOT NULL DEFAULT 0,        -- how much of THIS sale's total was paid now
+  previous_balance_paid INTEGER NOT NULL DEFAULT 0, -- extra paid now that went toward old debt
   payment_method TEXT NOT NULL DEFAULT 'cash',
   loyalty_points_earned INTEGER NOT NULL DEFAULT 0,
   branch_id TEXT REFERENCES branches(id),
@@ -194,9 +195,9 @@ CREATE TABLE IF NOT EXISTS company_settings (
   phone TEXT NOT NULL DEFAULT '',
   email TEXT NOT NULL DEFAULT '',
   points_per_amount REAL NOT NULL DEFAULT 0.1,   -- points earned per 1 unit of currency paid
-  points_redeem_value REAL NOT NULL DEFAULT 1.0, -- currency value of 1 point when redeeming
+  points_redeem_value INTEGER NOT NULL DEFAULT 1.0, -- currency value of 1 point when redeeming
   currency_code TEXT NOT NULL DEFAULT 'USD',
-  default_credit_limit REAL               -- credit limit given to each NEW customer; NULL = none
+  default_credit_limit INTEGER               -- credit limit given to each NEW customer; NULL = none
 );
 
 -- SALE ITEMS: a frozen snapshot of each cart line at the moment of sale
@@ -207,12 +208,13 @@ CREATE TABLE IF NOT EXISTS sale_items (
   variety_id TEXT NOT NULL,
   product_name TEXT NOT NULL,
   variety_name TEXT NOT NULL,
-  unit_price REAL NOT NULL,
+  unit_price INTEGER NOT NULL,
   quantity REAL NOT NULL,
-  line_total REAL NOT NULL,
+  line_total INTEGER NOT NULL,
   cost_per_base_unit REAL,                 -- cost of one base unit at the moment of sale
-  line_cost REAL,                          -- what the goods on this line cost us
-  cost_known INTEGER NOT NULL DEFAULT 0    -- 0 = no cost was available, so profit on it is unknown
+  line_cost INTEGER,                          -- what the goods on this line cost us
+  cost_known INTEGER NOT NULL DEFAULT 0,   -- 0 = no cost was available, so profit on it is unknown
+  base_units REAL                          -- how many base (Piece) units the WHOLE line was, at the time of sale
 );
 
 -- EXPENSE CATEGORIES
@@ -228,7 +230,7 @@ CREATE TABLE IF NOT EXISTS expenses (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   category_id TEXT REFERENCES expense_categories(id),
-  amount REAL NOT NULL,
+  amount INTEGER NOT NULL,
   description TEXT,
   payment_method TEXT NOT NULL DEFAULT 'cash',
   expense_date TEXT NOT NULL DEFAULT (date('now')),
@@ -286,7 +288,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
   name TEXT NOT NULL,
   phone TEXT,
   address TEXT,
-  balance REAL NOT NULL DEFAULT 0,
+  balance INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -300,8 +302,8 @@ CREATE TABLE IF NOT EXISTS supplier_ledger (
   purchase_order_id TEXT REFERENCES purchase_orders(id),
   type TEXT NOT NULL CHECK (type IN ('purchase', 'payment', 'adjustment')),
   created_by TEXT REFERENCES users(id),
-  amount REAL NOT NULL,
-  balance_after REAL NOT NULL,
+  amount INTEGER NOT NULL,
+  balance_after INTEGER NOT NULL,
   payment_method TEXT,
   note TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -319,7 +321,7 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   order_date TEXT NOT NULL,
   expected_date TEXT,
   note TEXT,
-  total REAL NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
   created_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -337,7 +339,7 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
   units_per_unit REAL NOT NULL,
   quantity_ordered REAL NOT NULL,
   quantity_received REAL NOT NULL DEFAULT 0,
-  unit_cost REAL NOT NULL DEFAULT 0
+  unit_cost INTEGER NOT NULL DEFAULT 0
 );
 
 -- RECEIPTS: each time goods arrive (a full or partial delivery) against an order.
@@ -348,7 +350,7 @@ CREATE TABLE IF NOT EXISTS purchase_receipts (
   branch_id TEXT NOT NULL REFERENCES branches(id),
   received_by TEXT REFERENCES users(id),
   note TEXT,
-  total_value REAL NOT NULL DEFAULT 0,
+  total_value INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -408,6 +410,49 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   failures INTEGER NOT NULL DEFAULT 0,
   locked_until TEXT,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- SALE RETURNS: goods a customer brings back from a sale. The sale itself is never
+-- changed or deleted; a return is its own permanent record, and a sale that has
+-- everything returned is a cancelled sale.
+CREATE TABLE IF NOT EXISTS sale_returns (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  branch_id TEXT REFERENCES branches(id),
+  sale_id TEXT NOT NULL REFERENCES sales(id),
+  return_number TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  refund_total INTEGER NOT NULL,          -- value of the goods returned
+  to_balance INTEGER NOT NULL DEFAULT 0,  -- part of it taken off what the customer still owed
+  money_back INTEGER NOT NULL DEFAULT 0,  -- part of it paid back to the customer
+  refund_method TEXT,                  -- how the money was paid back (cash / bank_transfer / card)
+  points_restored INTEGER NOT NULL DEFAULT 0, -- loyalty points given back (sales paid with points)
+  points_reversed INTEGER NOT NULL DEFAULT 0, -- loyalty points taken back (points earned on the sale)
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sale_return_items (
+  id TEXT PRIMARY KEY,
+  return_id TEXT NOT NULL REFERENCES sale_returns(id),
+  sale_item_id TEXT NOT NULL REFERENCES sale_items(id),
+  product_id TEXT NOT NULL,
+  variety_id TEXT NOT NULL,
+  product_name TEXT NOT NULL,
+  variety_name TEXT NOT NULL,
+  quantity REAL NOT NULL,
+  unit_price INTEGER NOT NULL,
+  line_total INTEGER NOT NULL,
+  restocked INTEGER NOT NULL DEFAULT 1,
+  base_units REAL NOT NULL,            -- base units these goods amount to
+  cost_per_base_unit REAL,
+  cost_known INTEGER NOT NULL DEFAULT 0
+);
+
+-- APP META: remembers which one-time data conversions have already run, so none can ever run twice.
+CREATE TABLE IF NOT EXISTS app_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 
 -- SYNC METADATA: every table that needs offline<->cloud sync gets a row here

@@ -10,6 +10,7 @@
 //    24 Pieces of stock to be available.
 
 import { query, run, runBatch } from './database';
+import { assertMinor, mulMinor, nonNegMinor, pointsFor } from './money';
 import { newId } from './id';
 import { getCurrentTenantId, getCurrentBranchId, requireBranchId, getCurrentUser, isElevated } from './session';
 import { getProduct } from './products';
@@ -37,7 +38,7 @@ export function listCart() {
 }
 
 export function cartTotal(items) {
-  return items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0);
+  return items.reduce((sum, item) => sum + mulMinor(item.unit_price, item.quantity), 0);
 }
 
 // How many base (Piece) units are currently reserved across the whole cart
@@ -150,7 +151,7 @@ export async function updateCartItemDetails(cartItemId, { varietyId, unitPrice, 
     `UPDATE cart_items
        SET variety_id = ?, variety_name = ?, unit_price = ?, base_units_per_item = ?, quantity = ?
      WHERE id = ?`,
-    [variety.id, variety.name, Number(unitPrice), variety.qty, newQty, cartItemId]
+    [variety.id, variety.name, nonNegMinor(unitPrice, 'Price'), variety.qty, newQty, cartItemId]
   );
 }
 
@@ -182,10 +183,6 @@ export async function clearCart() {
 //  3. Empties the cart.
 // If anything looks wrong (e.g. stock changed since items were added), this
 // re-checks stock right before committing, so we never oversell.
-function round2(n) {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
-
 // customerId: if not given, defaults to Walk-in Customer.
 // amountPaid: how much is being paid right now, in currency.
 // includeOutstanding: if true and the customer has a previous balance, the
@@ -239,11 +236,11 @@ export async function completeSale({
   const applyToOldBalance = !isWalkin && includeOutstanding;
   const oldBalanceBefore = applyToOldBalance ? customer.balance : 0;
 
-  const totalDue = round2(saleTotal + oldBalanceBefore);
+  const totalDue = saleTotal + oldBalanceBefore; // whole minor units: exact
 
   // Walk-in sales are always full payment on the sale - no credit tracking
   // for an anonymous customer, since there'd be no one to collect it from.
-  const paid = isWalkin ? saleTotal : amountPaid === null ? totalDue : round2(Number(amountPaid));
+  const paid = isWalkin ? saleTotal : amountPaid === null ? totalDue : assertMinor(Number(amountPaid), 'Amount paid');
 
   if (paid < 0) throw new Error('Amount paid cannot be negative.');
   if (paid > totalDue) {
@@ -256,8 +253,8 @@ export async function completeSale({
 
   // Allocate the payment: previous balance first, then this sale.
   const paidTowardOldBalance = applyToOldBalance ? Math.min(paid, oldBalanceBefore) : 0;
-  const paidTowardSale = round2(paid - paidTowardOldBalance);
-  const saleOutstanding = round2(saleTotal - paidTowardSale);
+  const paidTowardSale = paid - paidTowardOldBalance;
+  const saleOutstanding = saleTotal - paidTowardSale;
 
   if (isWalkin && saleOutstanding > 0) {
     throw new Error('Walk-in Customer sales must be paid in full. Select a named customer to sell on credit.');
@@ -269,8 +266,8 @@ export async function completeSale({
   // that pays enough of the old balance to land at or under the limit. Only an
   // Owner/Admin can approve going over, and the sale records who did.
   let creditOverrideBy = null;
-  const projectedBalance = round2(customer.balance - paidTowardOldBalance + saleOutstanding);
-  if (!isWalkin && customer.credit_limit != null && saleOutstanding > 0 && projectedBalance > customer.credit_limit + 0.005) {
+  const projectedBalance = customer.balance - paidTowardOldBalance + saleOutstanding;
+  if (!isWalkin && customer.credit_limit != null && saleOutstanding > 0 && projectedBalance > customer.credit_limit) {
     const approver = getCurrentUser();
     if (overrideCreditLimit && approver && isElevated(approver.role)) {
       creditOverrideBy = approver.id;
@@ -305,7 +302,7 @@ export async function completeSale({
   // same money, inflating their balance for free.
   const pointsEarned =
     !isWalkin && paymentMethod !== 'loyalty'
-      ? Math.floor(paidTowardSale * (company.points_per_amount || 0))
+      ? pointsFor(paidTowardSale, company.points_per_amount || 0, company.currency_code)
       : 0;
 
   // ---- Everything below is built up front and committed as ONE batch. ----
@@ -337,11 +334,11 @@ export async function completeSale({
     statements.push({
       sql: `INSERT INTO sale_items
               (id, sale_id, product_id, variety_id, product_name, variety_name, unit_price, quantity, line_total,
-               cost_per_base_unit, line_cost, cost_known)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               cost_per_base_unit, line_cost, cost_known, base_units)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       params: [newId('si'), saleId, item.product_id, item.variety_id, item.product_name, item.variety_name,
-        item.unit_price, item.quantity, item.unit_price * item.quantity,
-        unitCost, unitCost == null ? 0 : unitCost * baseUnits, unitCost == null ? 0 : 1],
+        item.unit_price, item.quantity, mulMinor(item.unit_price, item.quantity),
+        unitCost, unitCost == null ? 0 : mulMinor(unitCost, baseUnits), unitCost == null ? 0 : 1, baseUnits],
     });
   }
 

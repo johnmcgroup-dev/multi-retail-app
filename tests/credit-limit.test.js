@@ -51,7 +51,7 @@ describe('with a limit', () => {
   it('one more unit of credit is refused with nothing written - even with a part payment that still adds debt', async () => {
     await fill(1);
     const before = snap();
-    await expect(completeSale({ customerId: jane, amountPaid: 0 })).rejects.toMatchObject({ code: 'CREDIT_LIMIT_EXCEEDED', message: expect.stringMatching(/Credit limit exceeded.*\$500\.00.*\$600\.00/) });
+    await expect(completeSale({ customerId: jane, amountPaid: 0 })).rejects.toMatchObject({ code: 'CREDIT_LIMIT_EXCEEDED', message: expect.stringMatching(/Credit limit exceeded.*500.*600/) });
     await expect(completeSale({ customerId: jane, amountPaid: 50 })).rejects.toMatchObject({ code: 'CREDIT_LIMIT_EXCEEDED' });
     expect(snap()).toEqual(before); // cart kept, stock and balance untouched
   });

@@ -11,8 +11,10 @@
 // adds whatever is missing. It's safe to run every time the app starts -
 // already-up-to-date databases simply have nothing to do.
 
-import { query, run, runUnsaved } from './database';
+import { query, run, runUnsaved, runBatch } from './database';
 import { newId } from './id';
+import { DEFAULT_CURRENCY } from './defaults';
+import { oneMajorUnit } from './money';
 
 function columnExists(table, column) {
   const rows = query(`PRAGMA table_info(${table})`);
@@ -96,6 +98,62 @@ function backfillAverageCosts() {
   );
 }
 
+// ---- Money: from decimals (12.5 naira) to whole minor units (1250 kobo) ----
+// Every amount of money in a business's data is multiplied by what ITS currency needs (100 for cents, 1000 for
+// dinars, 1 for yen) and rounded once. Unit costs (an average cost per piece) are multiplied but NOT rounded,
+// because they are allowed to be a fraction of a minor unit. Child rows (a sale's lines, a product's units) follow
+// their parent's business. All of it is one all-or-nothing step, and a marker row means it can never run twice.
+export const MONEY_AMOUNTS = [   // [table, columns] - tables that carry their own tenant_id
+  ['products', ['base_price', 'cost_price']],
+  ['cart_items', ['unit_price']],
+  ['customers', ['balance', 'credit_limit']],
+  ['customer_ledger', ['amount', 'balance_after']],
+  ['sales', ['total', 'amount_paid', 'previous_balance_paid']],
+  ['company_settings', ['default_credit_limit', 'points_redeem_value']],
+  ['expenses', ['amount']],
+  ['suppliers', ['balance']],
+  ['supplier_ledger', ['amount', 'balance_after']],
+  ['purchase_orders', ['total']],
+  ['purchase_receipts', ['total_value']],
+  ['sale_returns', ['refund_total', 'to_balance', 'money_back']],
+];
+export const MONEY_UNIT_COSTS = [['branch_stock', ['avg_cost']]];
+export const MONEY_CHILDREN = [  // [table, amount columns, unit-cost columns, parent table, link column]
+  ['product_varieties', ['price'], [], 'products', 'product_id'],
+  ['sale_items', ['unit_price', 'line_total', 'line_cost'], ['cost_per_base_unit'], 'sales', 'sale_id'],
+  ['purchase_order_items', ['unit_cost'], [], 'purchase_orders', 'purchase_order_id'],
+  ['sale_return_items', ['unit_price', 'line_total'], ['cost_per_base_unit'], 'sale_returns', 'return_id'],
+];
+
+async function convertMoneyToMinorUnits() {
+  if (query(`SELECT value FROM app_meta WHERE key = 'money_minor_units'`).length > 0) return; // already done
+  const have = (table, cols) => (tableExists(table) ? cols.filter((c) => columnExists(table, c)) : []);
+  const tenants = query(`SELECT t.id AS id, cs.currency_code AS code FROM tenants t LEFT JOIN company_settings cs ON cs.tenant_id = t.id`);
+  const statements = [];
+  for (const t of tenants) {
+    const f = oneMajorUnit(t.code || DEFAULT_CURRENCY);
+    if (f === 1) continue; // a currency with no smaller unit: every amount already means what it says
+    const whole = (c) => `${c} = ROUND(${c} * ${f})`;
+    const unit = (c) => `${c} = ${c} * ${f}`;
+    for (const [table, cols] of MONEY_AMOUNTS) {
+      const c = have(table, cols);
+      if (c.length) statements.push({ sql: `UPDATE ${table} SET ${c.map(whole).join(', ')} WHERE tenant_id = ?`, params: [t.id] });
+    }
+    for (const [table, cols] of MONEY_UNIT_COSTS) {
+      const c = have(table, cols);
+      if (c.length) statements.push({ sql: `UPDATE ${table} SET ${c.map(unit).join(', ')} WHERE tenant_id = ?`, params: [t.id] });
+    }
+    for (const [table, amounts, units, parent, link] of MONEY_CHILDREN) {
+      const sets = [...have(table, amounts).map(whole), ...have(table, units).map(unit)];
+      if (sets.length && tableExists(parent)) {
+        statements.push({ sql: `UPDATE ${table} SET ${sets.join(', ')} WHERE ${link} IN (SELECT id FROM ${parent} WHERE tenant_id = ?)`, params: [t.id] });
+      }
+    }
+  }
+  statements.push({ sql: `INSERT OR REPLACE INTO app_meta (key, value) VALUES ('money_minor_units', datetime('now'))`, params: [] });
+  await runBatch(statements); // all or nothing, and the marker goes in with it
+}
+
 export async function runMigrations() {
   // Email verification: accounts that already existed before this column was
   // introduced are treated as verified, so nobody is locked out by the upgrade.
@@ -155,6 +213,12 @@ export async function runMigrations() {
   await addColumnIfMissing('products', 'image_id', 'TEXT');
   await addColumnIfMissing('categories', 'image_id', 'TEXT');
 
+  // Returns need to know how many base units each sold line was
+  await addColumnIfMissing('sale_items', 'base_units', 'REAL');
+
+  // Low-stock warnings
+  await addColumnIfMissing('products', 'reorder_level', 'REAL');
+
   // Real login. Accounts that already exist have NO password yet: each person
   // creates theirs the next time they log in.
   await addColumnIfMissing('users', 'password_hash', 'TEXT');
@@ -164,4 +228,7 @@ export async function runMigrations() {
 
   backfillBranches();
   backfillAverageCosts();
+
+  // Must come last: it converts what the steps above have just brought up to date.
+  await convertMoneyToMinorUnits();
 }

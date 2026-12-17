@@ -1,4 +1,5 @@
 import { query, run, runBatch } from './database';
+import { assertMinor, mulMinor } from './money';
 import { newId } from './id';
 import {
   getCurrentTenantId, getCurrentUser, getCurrentBranchId, getDefaultBranchId, branchFilter, canAccessPage,
@@ -7,9 +8,6 @@ import { stockReceiveStatement } from './stock';
 import { getCompanySettings } from './companySettings';
 import { formatMoney } from './currency';
 
-function round2(n) {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
 
 function assertPurchasingAccess() {
   const user = getCurrentUser();
@@ -77,11 +75,11 @@ export function listSupplierLedger(supplierId) {
 function supplierLedgerStatements({ supplierId, balanceBefore, type, amount, note, purchaseOrderId = null, paymentMethod = null, branchId }) {
   const tenantId = getCurrentTenantId();
   const delta = type === 'payment' ? -amount : amount; // payments reduce what we owe
-  const balanceAfter = round2(balanceBefore + delta);
+  const balanceAfter = balanceBefore + delta;
   return {
     balanceAfter,
     statements: [
-      { sql: `UPDATE suppliers SET balance = ROUND(balance + ?, 2) WHERE id = ? AND tenant_id = ?`, params: [delta, supplierId, tenantId] },
+      { sql: `UPDATE suppliers SET balance = balance + ? WHERE id = ? AND tenant_id = ?`, params: [delta, supplierId, tenantId] },
       {
         sql: `INSERT INTO supplier_ledger (id, tenant_id, branch_id, supplier_id, purchase_order_id, type, amount, balance_after, payment_method, note, created_by)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -95,11 +93,11 @@ function supplierLedgerStatements({ supplierId, balanceBefore, type, amount, not
 // than is owed - that is almost always a typo.
 export async function recordSupplierPayment(supplierId, amount, note = '', paymentMethod = 'cash') {
   assertPurchasingAccess();
-  const amt = round2(Number(amount));
+  const amt = assertMinor(Number(amount), 'Payment amount');
   if (!(amt > 0)) throw new Error('Payment amount must be greater than zero.');
   const supplier = getSupplier(supplierId);
   if (!supplier) throw new Error('Supplier not found.');
-  if (amt > supplier.balance + 0.005) {
+  if (amt > supplier.balance) {
     throw new Error(`You only owe ${supplier.name} ${money(supplier.balance)}.`);
   }
   const branchId = getCurrentBranchId() || getDefaultBranchId(getCurrentTenantId());
@@ -135,6 +133,7 @@ export async function createPurchaseOrder({ supplierId, branchId = null, orderDa
     const cost = Number(line.unitCost);
     if (!(qty > 0)) throw new Error('Every line needs a quantity greater than zero.');
     if (!(cost >= 0)) throw new Error('Unit cost cannot be negative.');
+    assertMinor(cost, 'Unit cost');
     const product = query(`SELECT id, name FROM products WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL`, [line.productId, tenantId])[0];
     if (!product) throw new Error('Product not found in this business.');
     const variety = query(`SELECT * FROM product_varieties WHERE id = ? AND product_id = ?`, [line.varietyId, line.productId])[0];
@@ -143,7 +142,7 @@ export async function createPurchaseOrder({ supplierId, branchId = null, orderDa
     return { product, variety, qty, cost };
   });
 
-  const total = round2(lines.reduce((sum, l) => sum + l.qty * l.cost, 0));
+  const total = lines.reduce((sum, l) => sum + mulMinor(l.cost, l.qty), 0);
   const poId = newId('po');
   const count = query(`SELECT COUNT(*) AS c FROM purchase_orders WHERE tenant_id = ?`, [tenantId])[0].c;
   const poNumber = `PO-${String(count + 1).padStart(4, '0')}`;
@@ -169,7 +168,7 @@ export function listPurchaseOrders({ status = null } = {}) {
   const bf = branchFilter('po.branch_id');
   return query(
     `SELECT po.*, s.name AS supplier_name, b.name AS branch_name,
-       (SELECT COALESCE(SUM(i.quantity_received * i.unit_cost), 0) FROM purchase_order_items i WHERE i.purchase_order_id = po.id) AS received_value
+       (SELECT COALESCE(SUM(ROUND(i.quantity_received * i.unit_cost)), 0) FROM purchase_order_items i WHERE i.purchase_order_id = po.id) AS received_value
      FROM purchase_orders po
      JOIN suppliers s ON s.id = po.supplier_id
      LEFT JOIN branches b ON b.id = po.branch_id
@@ -245,7 +244,7 @@ export async function receivePurchaseOrder(id, { lines, paidNow = 0, paymentMeth
       throw new Error(`Cannot receive ${qty} ${item.unit_name}(s) of ${item.product_name}: only ${outstanding} still outstanding.`);
     }
     any = true;
-    value += qty * item.unit_cost;
+    value += mulMinor(item.unit_cost, qty);
     itemStatements.push(
       { sql: `UPDATE purchase_order_items SET quantity_received = quantity_received + ? WHERE id = ?`, params: [qty, item.id] },
       { sql: `INSERT INTO purchase_receipt_items (id, receipt_id, purchase_order_item_id, quantity_received) VALUES (?, ?, ?, ?)`, params: [newId('rci'), receiptId, item.id, qty] },
@@ -257,7 +256,7 @@ export async function receivePurchaseOrder(id, { lines, paidNow = 0, paymentMeth
     );
   }
   if (!any) throw new Error('Enter a quantity to receive for at least one line.');
-  value = round2(value);
+  value = value;
 
   const statements = [
     {
@@ -277,9 +276,9 @@ export async function receivePurchaseOrder(id, { lines, paidNow = 0, paymentMeth
     balance = r.balanceAfter;
   }
 
-  const paid = round2(Number(paidNow) || 0);
+  const paid = assertMinor(paidNow === '' || paidNow === null || paidNow === undefined ? 0 : Number(paidNow), 'Amount paid');
   if (paid < 0) throw new Error('Payment cannot be negative.');
-  if (paid > balance + 0.005) throw new Error(`You only owe ${supplier.name} ${money(balance)} after this delivery.`);
+  if (paid > balance) throw new Error(`You only owe ${supplier.name} ${money(balance)} after this delivery.`);
   if (paid > 0) {
     statements.push(...supplierLedgerStatements({
       supplierId: supplier.id, balanceBefore: balance, type: 'payment', amount: paid,

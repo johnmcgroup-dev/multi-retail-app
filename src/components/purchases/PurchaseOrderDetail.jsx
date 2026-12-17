@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import MoneyInput from '../MoneyInput';
+import { mulMinor } from '../../db/money';
 import { getPurchaseOrder, receivePurchaseOrder, cancelPurchaseOrder, closePurchaseOrder } from '../../db/purchases';
 import { getCompanySettings } from '../../db/companySettings';
 import { formatMoney } from '../../db/currency';
@@ -36,7 +38,7 @@ export default function PurchaseOrderDetail({ poId, onBack }) {
   }
 
   const canReceive = po.status === 'ordered' || po.status === 'partial';
-  const receiveValue = po.items.reduce((sum, i) => sum + (Number(recv[i.id]) || 0) * i.unit_cost, 0);
+  const receiveValue = po.items.reduce((sum, i) => sum + mulMinor(i.unit_cost, Number(recv[i.id]) || 0), 0);
 
   function reload() {
     setRecv(defaultReceive(getPurchaseOrder(poId)));
@@ -107,7 +109,7 @@ export default function PurchaseOrderDetail({ poId, onBack }) {
                 <td>{i.quantity_received}</td>
                 <td>{outstandingOf(i)}</td>
                 <td>{money(i.unit_cost)}</td>
-                <td>{money(i.quantity_ordered * i.unit_cost)}</td>
+                <td>{money(mulMinor(i.unit_cost, i.quantity_ordered))}</td>
                 {canReceive && (
                   <td>
                     {outstandingOf(i) > 0 ? (
@@ -132,7 +134,7 @@ export default function PurchaseOrderDetail({ poId, onBack }) {
             <div className="transfer-grid">
               <div>
                 <label className="modal-label">Paid to supplier now (optional)</label>
-                <input type="number" min="0" step="0.01" className="modal-input" value={paidNow} onChange={(e) => setPaidNow(e.target.value)} />
+                <MoneyInput className="modal-input" value={paidNow} onChange={(v) => setPaidNow(v)} />
               </div>
               <div>
                 <label className="modal-label">Payment method</label>

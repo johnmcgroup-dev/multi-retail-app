@@ -7,7 +7,10 @@ import { getCurrentTenantId, branchFilter } from './session';
 export function listSales() {
   const bf = branchFilter('s.branch_id');
   return query(
-    `SELECT s.*, b.name AS branch_name, u.name AS served_by_name
+    `SELECT s.*, b.name AS branch_name, u.name AS served_by_name,
+            (SELECT COALESCE(SUM(r.refund_total), 0) FROM sale_returns r WHERE r.sale_id = s.id) AS returned_value,
+            (SELECT COALESCE(SUM(ri.quantity), 0) FROM sale_return_items ri JOIN sale_returns r ON r.id = ri.return_id WHERE r.sale_id = s.id) AS returned_qty,
+            (SELECT COALESCE(SUM(si.quantity), 0) FROM sale_items si WHERE si.sale_id = s.id) AS sold_qty
      FROM sales s LEFT JOIN branches b ON b.id = s.branch_id LEFT JOIN users u ON u.id = s.created_by
      WHERE s.tenant_id = ?${bf.sql}
      ORDER BY s.created_at DESC, s.rowid DESC`,
@@ -18,7 +21,10 @@ export function listSales() {
 export function getSale(saleId) {
   const bf = branchFilter('s.branch_id');
   const rows = query(
-    `SELECT s.*, b.name AS branch_name, u.name AS served_by_name
+    `SELECT s.*, b.name AS branch_name, u.name AS served_by_name,
+            (SELECT COALESCE(SUM(r.refund_total), 0) FROM sale_returns r WHERE r.sale_id = s.id) AS returned_value,
+            (SELECT COALESCE(SUM(ri.quantity), 0) FROM sale_return_items ri JOIN sale_returns r ON r.id = ri.return_id WHERE r.sale_id = s.id) AS returned_qty,
+            (SELECT COALESCE(SUM(si.quantity), 0) FROM sale_items si WHERE si.sale_id = s.id) AS sold_qty
      FROM sales s LEFT JOIN branches b ON b.id = s.branch_id LEFT JOIN users u ON u.id = s.created_by
      WHERE s.id = ? AND s.tenant_id = ?${bf.sql}`,
     [saleId, getCurrentTenantId(), ...bf.params]
@@ -47,7 +53,13 @@ export function getSalesRevenue({ from = null, to = null } = {}) {
   const bf = branchFilter('branch_id');
 
   const rows = query(`SELECT COALESCE(SUM(total), 0) AS total FROM sales WHERE ${clauses.join(' AND ')}${bf.sql}`, [...params, ...bf.params]);
-  return rows[0]?.total || 0;
+  // Goods brought back reduce revenue in the period the return was made.
+  const rc = ['tenant_id = ?'];
+  const rp = [getCurrentTenantId()];
+  if (from) { rc.push('date(created_at) >= ?'); rp.push(from); }
+  if (to) { rc.push('date(created_at) <= ?'); rp.push(to); }
+  const refunds = query(`SELECT COALESCE(SUM(refund_total), 0) AS total FROM sale_returns WHERE ${rc.join(' AND ')}${bf.sql}`, [...rp, ...bf.params]);
+  return (rows[0]?.total || 0) - (refunds[0]?.total || 0);
 }
 
 // Cash collected: money that actually came in during the range - from new
@@ -75,5 +87,12 @@ export function getCashCollected({ from = null, to = null } = {}) {
     [...paymentParams, ...bf.params]
   );
 
-  return (salesRows[0]?.total || 0) + (paymentRows[0]?.total || 0);
+  // Money paid back to customers for returns is cash that went OUT.
+  const rc = ['tenant_id = ?'];
+  const rp = [getCurrentTenantId()];
+  if (from) { rc.push('date(created_at) >= ?'); rp.push(from); }
+  if (to) { rc.push('date(created_at) <= ?'); rp.push(to); }
+  const paidBack = query(`SELECT COALESCE(SUM(money_back), 0) AS total FROM sale_returns WHERE ${rc.join(' AND ')}${bf.sql}`, [...rp, ...bf.params]);
+
+  return (salesRows[0]?.total || 0) + (paymentRows[0]?.total || 0) - (paidBack[0]?.total || 0);
 }

@@ -1,3 +1,4 @@
+import { assertMinor } from './money';
 import { query, run } from './database';
 import { newId } from './id';
 import { getCurrentTenantId, getCurrentBranchId, branchFilter, getCurrentUser } from './session';
@@ -62,6 +63,7 @@ export function listExpenses({ from = null, to = null, categoryId = null } = {})
 export async function addExpense({ categoryId, amount, description, paymentMethod, expenseDate, branchId = null }) {
   const amt = Number(amount);
   if (!amt || amt <= 0) throw new Error('Amount must be greater than zero.');
+  assertMinor(amt, 'Amount');
 
   const branch = getCurrentBranchId() || branchId;
   if (!branch) throw new Error('Choose which branch this expense belongs to.');
@@ -80,6 +82,7 @@ export async function addExpense({ categoryId, amount, description, paymentMetho
 export async function updateExpense(id, { categoryId, amount, description, paymentMethod, expenseDate }) {
   const amt = Number(amount);
   if (!amt || amt <= 0) throw new Error('Amount must be greater than zero.');
+  assertMinor(amt, 'Amount');
   const bf = branchFilter('branch_id');
 
   await run(

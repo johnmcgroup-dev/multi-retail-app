@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import MoneyInput from '../MoneyInput';
 import {
   listExpenses, addExpense, updateExpense, deleteExpense,
   listExpenseCategories, ensureSeedExpenseCategories, getTotalExpenses,
@@ -124,7 +125,7 @@ export default function ExpensesPage() {
             <option value="">Uncategorized</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <input type="number" step="0.01" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          <MoneyInput placeholder="Amount" value={amount} onChange={(v) => setAmount(v)} required />
           <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
             {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
@@ -191,8 +192,7 @@ export default function ExpensesPage() {
                       </select>
                     </td>
                     <td>
-                      <input type="number" step="0.01" className="modal-input" value={editDraft.amount}
-                        onChange={(e) => setEditDraft((d) => ({ ...d, amount: e.target.value }))} />
+                      <MoneyInput className="modal-input" value={editDraft.amount} onChange={(v) => setEditDraft((d) => ({ ...d, amount: v }))} />
                     </td>
                     {!currentBranchId && <td>{exp.branch_name || '—'}</td>}
                     <td>{exp.created_by_name || '—'}</td>

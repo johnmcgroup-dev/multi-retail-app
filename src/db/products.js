@@ -4,6 +4,7 @@ import { createDefaultVarieties, hasConfiguredVarieties } from './varieties';
 import { getCurrentTenantId, getCurrentBranchId, requireBranchId, getCurrentUser, branchFilter } from './session';
 import { PRODUCT_COLUMNS, productStockSelect, setBranchStock, stockChangeStatement } from './stock';
 import { findCodeOwner } from './codes';
+import { minorOrNull, nonNegMinor } from './money';
 import { removeImage } from './images';
 
 // `quantity` on every product returned here is the stock at the branch being
@@ -38,9 +39,18 @@ export function getProduct(id) {
 // shared by the whole tenant; any opening stock goes to the branch currently
 // selected (when viewing all branches, the product starts with no stock).
 function toCost(value) {
+  return minorOrNull(value, 'Cost price'); // whole minor units per Piece; blank = unknown
+}
+
+// The selling price of one Piece, in whole minor units. Blank = 0 (not set up yet).
+const toPrice = (value) => (value === '' || value === null || value === undefined ? 0 : nonNegMinor(value, 'Price'));
+
+// The stock level at which to warn, in base (Piece) units. Empty = no warning.
+// 0 is allowed: "tell me when it runs out".
+function toReorderLevel(value) {
   if (value === '' || value === null || value === undefined) return null;
   const n = Number(value);
-  if (!(n >= 0)) throw new Error('Cost price cannot be negative.');
+  if (!(n >= 0)) throw new Error('The low-stock level must be a number, 0 or more.');
   return n;
 }
 
@@ -54,25 +64,31 @@ function assertCodeUnique(field, value, exceptId = null) {
 }
 const sameCode = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 
-export async function addProduct({ name, barcode, sku, categoryId, quantity, base_price, cost_price }) {
+export async function addProduct({ name, barcode, sku, categoryId, quantity, base_price, cost_price, reorder_level }) {
   assertCodeUnique('barcode', barcode);
   assertCodeUnique('sku', sku);
+  const reorderLevel = toReorderLevel(reorder_level);
   const id = newId('prod');
   const branchId = getCurrentBranchId();
   await run(
-    `INSERT INTO products (id, tenant_id, name, barcode, sku, category_id, quantity, base_price, cost_price)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-    [id, getCurrentTenantId(), name, barcode || null, sku || null, categoryId || null, Number(base_price) || 0, toCost(cost_price)]
+    `INSERT INTO products (id, tenant_id, name, barcode, sku, category_id, quantity, base_price, cost_price, reorder_level)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    [id, getCurrentTenantId(), name, barcode || null, sku || null, categoryId || null, toPrice(base_price), toCost(cost_price), reorderLevel]
   );
-  await createDefaultVarieties(id, Number(base_price) || 0);
+  await createDefaultVarieties(id, toPrice(base_price));
   const openingStock = Number(quantity) || 0;
-  if (branchId && openingStock > 0) await setBranchStock(id, branchId, openingStock);
+  // The product belongs to the branch it was created at, even with nothing in stock yet,
+  // so that branch can warn when it is out.
+  if (branchId) await setBranchStock(id, branchId, openingStock);
   return id;
 }
 
 // Stock is only edited when a specific branch is selected; the other fields
 // are shared catalog data.
-export async function updateProduct(id, { name, barcode, sku, categoryId, quantity, base_price, cost_price }) {
+export async function updateProduct(id, { name, barcode, sku, categoryId, quantity, base_price, cost_price, reorder_level }) {
+  // Left alone unless the caller passes it, so other callers never wipe it by accident.
+  const levelGiven = reorder_level !== undefined;
+  const reorderLevel = levelGiven ? toReorderLevel(reorder_level) : null;
   // Only codes that are being CHANGED are checked, so editing a product whose
   // code was already duplicated by older data does not suddenly fail.
   const current = query(`SELECT barcode, sku FROM products WHERE id = ? AND tenant_id = ?`, [id, getCurrentTenantId()])[0];
@@ -82,9 +98,9 @@ export async function updateProduct(id, { name, barcode, sku, categoryId, quanti
   }
   await run(
     `UPDATE products
-       SET name = ?, barcode = ?, sku = ?, category_id = ?, base_price = ?, cost_price = ?, updated_at = datetime('now')
+       SET name = ?, barcode = ?, sku = ?, category_id = ?, base_price = ?, cost_price = ?,${levelGiven ? ' reorder_level = ?,' : ''} updated_at = datetime('now')
      WHERE id = ? AND tenant_id = ?`,
-    [name, barcode || null, sku || null, categoryId || null, Number(base_price) || 0, toCost(cost_price), id, getCurrentTenantId()]
+    [name, barcode || null, sku || null, categoryId || null, toPrice(base_price), toCost(cost_price), ...(levelGiven ? [reorderLevel] : []), id, getCurrentTenantId()]
   );
   const branchId = getCurrentBranchId();
   if (branchId && quantity !== undefined && quantity !== '') {

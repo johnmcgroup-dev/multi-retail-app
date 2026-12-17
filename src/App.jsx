@@ -21,6 +21,9 @@ import ExpensesPage from './components/expenses/ExpensesPage';
 import ReportsPage from './components/expenses/ReportsPage';
 import UsersPage from './components/users/UsersPage';
 import BackupPage from './components/backup/BackupPage';
+import LowStockPage from './components/lowstock/LowStockPage';
+import ImportExportPage from './components/importexport/ImportExportPage';
+import LowStockBadge from './components/lowstock/LowStockBadge';
 import { isBackupOverdue } from './components/backup/backupStatus';
 import BranchSwitcher from './components/branches/BranchSwitcher';
 import BranchesPage from './components/branches/BranchesPage';
@@ -28,6 +31,7 @@ import TransfersPage from './components/branches/TransfersPage';
 import SuppliersPage from './components/purchases/SuppliersPage';
 import PurchaseOrdersPage from './components/purchases/PurchaseOrdersPage';
 import AccountModal from './components/auth/AccountModal';
+import { APP_NAME } from './brand';
 import { clearImageCache } from './components/images/ImageThumb';
 import './App.css';
 
@@ -43,6 +47,8 @@ const NAV_ITEMS = [
   { key: 'reports', label: 'Reports' },
   { key: 'branches', label: 'Branches' },
   { key: 'users', label: 'Users' },
+  { key: 'lowstock', label: 'Low Stock' },
+  { key: 'import', label: 'Import / Export' },
   { key: 'settings', label: 'Company Settings' },
   { key: 'backup', label: 'Backup & Restore' },
 ];
@@ -106,7 +112,7 @@ export default function App() {
 
   // Browser tab title: who is signed in, and to which business.
   useEffect(() => {
-    const base = 'Wholesale/Retail Inventory with POS';
+    const base = APP_NAME;
     const user = authStep === 'app' && ready ? getCurrentUser() : null;
     if (!user) { document.title = base; return; }
     const tenant = listAllTenants().find((t) => t.id === getViewingTenantId());
@@ -227,6 +233,10 @@ export default function App() {
     page = <BranchesPage onChanged={() => setBranchVersion((v) => v + 1)} />;
   } else if (activeTab === 'users') {
     page = <UsersPage />;
+  } else if (activeTab === 'import') {
+    page = <ImportExportPage onChanged={refresh} />;
+  } else if (activeTab === 'lowstock') {
+    page = <LowStockPage />;
   } else if (activeTab === 'backup') {
     page = <BackupPage />;
   } else if (activeTab === 'settings') {
@@ -261,7 +271,7 @@ export default function App() {
   return (
     <div className="app">
       <div className="app-header-bar no-print">
-        <div className="app-brand">Wholesale/Retail Inventory with POS</div>
+        <div className="app-brand">{APP_NAME}</div>
         <div className="app-identity">
           <span className="current-user">
             <span className="current-user-label">Signed in as</span>
@@ -269,6 +279,7 @@ export default function App() {
             <span className="current-user-role">{user.role.replace('_', ' ')}</span>
             <span className="current-user-tenant">{tenant?.name || 'All businesses'}</span>
           </span>
+          {canAccessPage(user.role, 'lowstock') && <LowStockBadge onClick={() => handleTabChange('lowstock')} />}
           {user.role === 'super_admin' && isBackupOverdue() && (
             <button className="link-btn danger" onClick={() => handleTabChange('backup')}>No recent backup</button>
           )}

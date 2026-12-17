@@ -50,7 +50,8 @@ describe('upgrading a database from before credit limits', () => {
 
   it('existing customers have NO limit, so nothing about how they buy changes', async () => {
     await loginAs('olu@biz.com');
-    expect(getCustomer('c1')).toMatchObject({ balance: 150, credit_limit: null });
+    // this business's currency is dollars: the old 150 (meaning $150.00) is now stored as 15,000 cents
+    expect(getCustomer('c1')).toMatchObject({ balance: 15000, credit_limit: null });
     expect(getCompanySettings().default_credit_limit).toBeNull();
   });
 

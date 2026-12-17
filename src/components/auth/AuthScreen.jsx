@@ -6,6 +6,7 @@ import VerifyEmailScreen from './VerifyEmailScreen';
 import NewPasswordScreen from './NewPasswordScreen';
 import RecoveryScreen from './RecoveryScreen';
 import PasswordField from './PasswordField';
+import { APP_NAME } from '../../brand';
 
 const MODES = [
   { key: 'login', label: 'Log In' },
@@ -88,7 +89,7 @@ export default function AuthScreen({ onDone, notice = '' }) {
   return (
     <div className="auth-screen">
       <div className="auth-card">
-        <h1>Wholesale/Retail Inventory with POS</h1>
+        <h1>{APP_NAME}</h1>
         {notice && <p className="modal-hint legacy-data-notice">{notice}</p>}
 
         <div className="auth-mode-tabs">

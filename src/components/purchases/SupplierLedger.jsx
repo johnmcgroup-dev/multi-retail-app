@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MoneyInput from '../MoneyInput';
 import { getSupplier, updateSupplier, listSupplierLedger, recordSupplierPayment } from '../../db/purchases';
 import { getCompanySettings } from '../../db/companySettings';
 import { getCurrentBranchId } from '../../db/session';
@@ -75,7 +76,7 @@ export default function SupplierLedger({ supplierId, onBack }) {
             <p className="modal-hint">You are viewing all branches, so this payment is recorded against the default branch.</p>
           )}
           <div className="form-row">
-            <input type="number" step="0.01" placeholder="Amount paid" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+            <MoneyInput placeholder="Amount paid" value={amount} onChange={(v) => setAmount(v)} required />
             <select value={method} onChange={(e) => setMethod(e.target.value)}>
               {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { listSales } from '../../db/sales';
 import { getCompanySettings } from '../../db/companySettings';
-import { getCurrentBranchId } from '../../db/session';
+import { getCurrentBranchId, getCurrentUser, canAccessPage } from '../../db/session';
 import { formatMoney } from '../../db/currency';
 import Invoice from './Invoice';
+import ReturnDialog from './ReturnDialog';
 
 export default function SalesHistoryPage() {
   const [sales, setSales] = useState([]);
   const [openSaleId, setOpenSaleId] = useState(null);
+  const [returnSaleId, setReturnSaleId] = useState(null);
+  const canReturn = canAccessPage(getCurrentUser()?.role, 'returns');
   const currencyCode = getCompanySettings().currency_code;
   const showBranch = !getCurrentBranchId(); // viewing all branches
 
@@ -38,6 +41,7 @@ export default function SalesHistoryPage() {
               <th>Customer</th>
               <th>Served by</th>
               <th>Total</th>
+              <th>Status</th>
               <th></th>
             </tr>
           </thead>
@@ -51,14 +55,31 @@ export default function SalesHistoryPage() {
                 <td>{s.served_by_name || '—'}</td>
                 <td>{formatMoney(s.total, currencyCode)}</td>
                 <td>
+                  {s.sold_qty > 0 && s.returned_qty >= s.sold_qty
+                    ? <span className="setup-badge">Cancelled - all returned</span>
+                    : s.returned_qty > 0
+                      ? <span className="setup-badge">Part returned ({formatMoney(s.returned_value, currencyCode)})</span>
+                      : '—'}
+                </td>
+                <td className="cart-row-actions">
                   <button className="link-btn name-link" onClick={() => setOpenSaleId(s.id)}>
                     View Invoice
                   </button>
+                  {canReturn && !(s.sold_qty > 0 && s.returned_qty >= s.sold_qty) && (
+                    <button className="link-btn" onClick={() => setReturnSaleId(s.id)}>Return items</button>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {returnSaleId && (
+        <ReturnDialog
+          saleId={returnSaleId}
+          onClose={() => setReturnSaleId(null)}
+          onDone={() => { setReturnSaleId(null); setSales(listSales()); }}
+        />
       )}
     </div>
   );

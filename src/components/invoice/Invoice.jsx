@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getSale, getSaleItems } from '../../db/sales';
+import { listReturnsForSale } from '../../db/returns';
 import { getCompanySettings } from '../../db/companySettings';
 import { formatMoney } from '../../db/currency';
 
@@ -18,6 +19,7 @@ export default function Invoice({ saleId, onBack }) {
   const [format, setFormat] = useState('standard'); // 'standard' | 'thermal'
   const sale = getSale(saleId);
   const items = getSaleItems(saleId);
+  const returns = listReturnsForSale(saleId);
   const company = getCompanySettings();
 
   if (!sale) {
@@ -154,6 +156,23 @@ export default function Invoice({ saleId, onBack }) {
               <span>Loyalty Points Earned</span>
               <span>{sale.loyalty_points_earned}</span>
             </div>
+          )}
+          {returns.length > 0 && (
+            <>
+              {returns.map((r) => (
+                <div key={r.id} className="invoice-subtotal-row">
+                  <span>Returned {r.return_number} ({new Date(r.created_at).toLocaleDateString()})</span>
+                  <span>-{formatMoney(r.refund_total, company.currency_code)}</span>
+                </div>
+              ))}
+              <div className="invoice-total-row">
+                <span>Net after returns</span>
+                <strong>{formatMoney(sale.total - sale.returned_value, company.currency_code)}</strong>
+              </div>
+              {sale.sold_qty > 0 && sale.returned_qty >= sale.sold_qty && (
+                <div className="invoice-subtotal-row balance-owing"><span>This sale was cancelled: everything was returned.</span></div>
+              )}
+            </>
           )}
         </div>
 

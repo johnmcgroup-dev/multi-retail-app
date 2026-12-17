@@ -8,6 +8,7 @@ import { getCurrentUser, getCurrentBranchId, isElevated } from '../db/session';
 import VarietyEditor from './VarietyEditor';
 import ProductEditForm from './ProductEditForm';
 import ProductCodes from './ProductCodes';
+import { mulMinor } from '../db/money';
 import ImagePicker from './images/ImagePicker';
 import { setProductImage } from '../db/images';
 
@@ -76,7 +77,7 @@ export default function ProductDetail({ productId, onBack }) {
                   <td>{r.branch_name}{r.is_active ? '' : ' (inactive)'}</td>
                   <td>{r.quantity}</td>
                   <td>{(r.avg_cost ?? product.cost_price) == null ? '—' : formatMoney(r.avg_cost ?? product.cost_price, currencyCode)}</td>
-                  <td>{(r.avg_cost ?? product.cost_price) == null ? '—' : formatMoney(r.quantity * (r.avg_cost ?? product.cost_price), currencyCode)}</td>
+                  <td>{(r.avg_cost ?? product.cost_price) == null ? '—' : formatMoney(mulMinor(r.avg_cost ?? product.cost_price, r.quantity), currencyCode)}</td>
                 </tr>
               ))}
             </tbody>

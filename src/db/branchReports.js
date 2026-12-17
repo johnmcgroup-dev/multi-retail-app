@@ -23,6 +23,23 @@ export function getBranchBreakdown({ from = null, to = null } = {}) {
     ).map((r) => [r.branch_id, r.total])
   );
 
+  // Returns reduce each branch's revenue, and the cost of goods put back on the shelf.
+  const retClauses = ['r.tenant_id = ?'];
+  const retParams = [tenantId];
+  if (from) { retClauses.push('date(r.created_at) >= ?'); retParams.push(from); }
+  if (to) { retClauses.push('date(r.created_at) <= ?'); retParams.push(to); }
+  const refunded = Object.fromEntries(
+    query(`SELECT r.branch_id, SUM(r.refund_total) AS total FROM sale_returns r WHERE ${retClauses.join(' AND ')} GROUP BY r.branch_id`, retParams)
+      .map((x) => [x.branch_id, x.total])
+  );
+  const costBack = Object.fromEntries(
+    query(
+      `SELECT r.branch_id, SUM(CASE WHEN ri.restocked = 1 AND ri.cost_known = 1 THEN ROUND(ri.base_units * ri.cost_per_base_unit) ELSE 0 END) AS total
+       FROM sale_return_items ri JOIN sale_returns r ON r.id = ri.return_id WHERE ${retClauses.join(' AND ')} GROUP BY r.branch_id`,
+      retParams
+    ).map((x) => [x.branch_id, x.total])
+  );
+
   const expClauses = ['tenant_id = ?'];
   const expParams = [tenantId];
   if (from) { expClauses.push('expense_date >= ?'); expParams.push(from); }
@@ -34,8 +51,8 @@ export function getBranchBreakdown({ from = null, to = null } = {}) {
 
   return query(`SELECT id, name, is_active FROM branches WHERE tenant_id = ? ORDER BY created_at ASC, rowid ASC`, [tenantId])
     .map((b) => {
-      const rev = revenue[b.id] || 0;
-      const cost = cogs[b.id] || 0;
+      const rev = (revenue[b.id] || 0) - (refunded[b.id] || 0);
+      const cost = (cogs[b.id] || 0) - (costBack[b.id] || 0);
       const exp = expenses[b.id] || 0;
       return {
         branch_id: b.id,

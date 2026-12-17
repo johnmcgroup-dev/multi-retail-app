@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MoneyInput from '../MoneyInput';
 import { listVarietiesForProduct, isHalfVariety } from '../../db/varieties';
 import { updateCartItemDetails, availableStockFor } from '../../db/cart';
 import { getProduct } from '../../db/products';
@@ -27,7 +28,8 @@ export default function CartLineEditModal({ item, onSaved, onClose }) {
     setError('');
     setSaving(true);
     try {
-      await updateCartItemDetails(item.id, { varietyId, unitPrice: Number(unitPrice), quantity: Number(qty) });
+      if (unitPrice === null || unitPrice === '' || Number.isNaN(unitPrice)) { setError('Enter a valid price, for example 1250.50.'); return; }
+      await updateCartItemDetails(item.id, { varietyId, unitPrice, quantity: Number(qty) });
       onSaved();
       onClose();
     } catch (err) {
@@ -62,7 +64,7 @@ export default function CartLineEditModal({ item, onSaved, onClose }) {
         <input type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} className="modal-input" />
 
         <label className="modal-label">Unit Price (editable, e.g. for a discount)</label>
-        <input type="number" step="0.01" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} className="modal-input" />
+        <MoneyInput className="modal-input" value={unitPrice} onChange={(v) => setUnitPrice(v)} />
 
         <p className="modal-hint">Up to {Math.max(0, Math.floor(available))} available with the current selection.</p>
 

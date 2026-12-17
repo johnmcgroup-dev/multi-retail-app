@@ -25,7 +25,19 @@ export function getCostOfGoodsSold({ from = null, to = null } = {}) {
      FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE ${where}`,
     params
   )[0];
-  return { cogs: r.cogs, unknownRevenue: r.unknown_revenue, unknownLines: r.unknown_lines };
+  // Goods put back on the shelf are no longer a cost of what was sold.
+  const bf = branchFilter('r.branch_id');
+  const rc = ['r.tenant_id = ?'];
+  const rp = [getCurrentTenantId()];
+  if (from) { rc.push('date(r.created_at) >= ?'); rp.push(from); }
+  if (to) { rc.push('date(r.created_at) <= ?'); rp.push(to); }
+  const back = query(
+    `SELECT COALESCE(SUM(CASE WHEN ri.restocked = 1 AND ri.cost_known = 1 THEN ROUND(ri.base_units * ri.cost_per_base_unit) ELSE 0 END), 0) AS cost,
+            COALESCE(SUM(CASE WHEN ri.cost_known = 0 THEN ri.line_total ELSE 0 END), 0) AS unknown_revenue
+     FROM sale_return_items ri JOIN sale_returns r ON r.id = ri.return_id WHERE ${rc.join(' AND ')}${bf.sql}`,
+    [...rp, ...bf.params]
+  )[0];
+  return { cogs: r.cogs - back.cost, unknownRevenue: Math.max(0, r.unknown_revenue - back.unknown_revenue), unknownLines: r.unknown_lines };
 }
 
 // Per product: revenue, cost and gross profit. Profit and margin are worked out
@@ -33,7 +45,7 @@ export function getCostOfGoodsSold({ from = null, to = null } = {}) {
 // report can warn about them.
 export function getProfitByProduct({ from = null, to = null, limit = 25 } = {}) {
   const { where, params } = saleScope(from, to);
-  return query(
+  const sold = query(
     `SELECT si.product_id, MAX(si.product_name) AS product_name,
             SUM(si.line_total) AS revenue,
             SUM(CASE WHEN si.cost_known = 1 THEN si.line_total ELSE 0 END) AS revenue_with_cost,
@@ -42,13 +54,38 @@ export function getProfitByProduct({ from = null, to = null, limit = 25 } = {}) 
      FROM sale_items si JOIN sales s ON s.id = si.sale_id
      WHERE ${where}
      GROUP BY si.product_id
-     ORDER BY SUM(CASE WHEN si.cost_known = 1 THEN si.line_total - si.line_cost ELSE 0 END) DESC
-     LIMIT ?`,
-    [...params, limit]
-  ).map((r) => {
+     ORDER BY SUM(CASE WHEN si.cost_known = 1 THEN si.line_total - si.line_cost ELSE 0 END) DESC`,
+    [...params]
+  );
+
+  // Returns in the same period reduce each product's revenue (and cost, if restocked).
+  const rbf = branchFilter('r.branch_id');
+  const rc = ['r.tenant_id = ?'];
+  const rp = [getCurrentTenantId()];
+  if (from) { rc.push('date(r.created_at) >= ?'); rp.push(from); }
+  if (to) { rc.push('date(r.created_at) <= ?'); rp.push(to); }
+  const returned = Object.fromEntries(query(
+    `SELECT ri.product_id, MAX(ri.product_name) AS product_name,
+            SUM(ri.line_total) AS revenue,
+            SUM(CASE WHEN ri.cost_known = 1 THEN ri.line_total ELSE 0 END) AS revenue_with_cost,
+            SUM(CASE WHEN ri.restocked = 1 AND ri.cost_known = 1 THEN ROUND(ri.base_units * ri.cost_per_base_unit) ELSE 0 END) AS cost
+     FROM sale_return_items ri JOIN sale_returns r ON r.id = ri.return_id
+     WHERE ${rc.join(' AND ')}${rbf.sql} GROUP BY ri.product_id`,
+    [...rp, ...rbf.params]
+  ).map((x) => [x.product_id, x]));
+
+  const merged = new Map(sold.map((r) => [r.product_id, { ...r }]));
+  for (const [productId, x] of Object.entries(returned)) {
+    const row = merged.get(productId) || { product_id: productId, product_name: x.product_name, revenue: 0, revenue_with_cost: 0, cost: 0, unknown_lines: 0 };
+    row.revenue -= x.revenue;
+    row.revenue_with_cost -= x.revenue_with_cost;
+    row.cost -= x.cost;
+    merged.set(productId, row);
+  }
+  return [...merged.values()].map((r) => {
     const profit = r.revenue_with_cost - r.cost;
     return { ...r, profit, margin: r.revenue_with_cost > 0 ? profit / r.revenue_with_cost : null };
-  });
+  }).sort((a, b) => b.profit - a.profit).slice(0, limit);
 }
 
 // What the stock currently on the shelves is worth at cost (not date-based).
@@ -56,7 +93,7 @@ export function getProfitByProduct({ from = null, to = null, limit = 25 } = {}) 
 export function getStockValue() {
   const bf = branchFilter('bs.branch_id');
   const r = query(
-    `SELECT COALESCE(SUM(bs.quantity * COALESCE(bs.avg_cost, p.cost_price)), 0) AS value,
+    `SELECT COALESCE(SUM(ROUND(bs.quantity * COALESCE(bs.avg_cost, p.cost_price))), 0) AS value,
             COALESCE(SUM(CASE WHEN COALESCE(bs.avg_cost, p.cost_price) IS NULL THEN bs.quantity ELSE 0 END), 0) AS unknown_units
      FROM branch_stock bs JOIN products p ON p.id = bs.product_id
      WHERE bs.tenant_id = ? AND p.deleted_at IS NULL AND bs.quantity > 0${bf.sql}`,

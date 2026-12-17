@@ -218,6 +218,9 @@ const PAGE_ACCESS = {
   users: ['super_admin', 'owner', 'admin'],
   settings: ['super_admin', 'owner', 'admin'],
   backup: ['super_admin'],
+  returns: ['super_admin', 'owner', 'admin', 'manager'],
+  lowstock: ['super_admin', 'owner', 'admin', 'manager'],
+  import: ['super_admin', 'owner', 'admin', 'manager'],
 };
 
 export function canAccessPage(role, pageKey) {

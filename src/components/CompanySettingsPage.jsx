@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
+import MoneyInput from './MoneyInput';
 import { getCompanySettings, saveCompanySettings } from '../db/companySettings';
 import { CURRENCIES } from '../db/currency';
 
 export default function CompanySettingsPage() {
   const [form, setForm] = useState({
     company_name: '', address: '', phone: '', email: '',
-    points_per_amount: 0.1, points_redeem_value: 1.0, currency_code: 'USD',
+    points_per_amount: 0.1, points_redeem_value: 100, currency_code: 'USD', // 100 cents = one dollar per point
     default_credit_limit: '',
   });
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     setForm(getCompanySettings());
@@ -20,9 +22,14 @@ export default function CompanySettingsPage() {
 
   async function handleSave(e) {
     e.preventDefault();
-    await saveCompanySettings(form);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setError('');
+    try {
+      await saveCompanySettings(form);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   return (
@@ -57,10 +64,7 @@ export default function CompanySettingsPage() {
         </p>
 
         <label className="modal-label">Default credit limit for new customers (optional)</label>
-        <input
-          className="modal-input" type="number" min="0" step="0.01" placeholder="No limit"
-          value={form.default_credit_limit ?? ''} onChange={(e) => handleChange('default_credit_limit', e.target.value)}
-        />
+        <MoneyInput placeholder="No limit" className="modal-input" value={form.default_credit_limit ?? ''} onChange={(v) => handleChange('default_credit_limit', v)} currency={form.currency_code} />
         <p className="modal-hint">
           Each NEW customer starts with this as the most they may owe. Existing customers are not changed - set
           theirs from their page under Customers. Leave blank for no limit.
@@ -82,16 +86,11 @@ export default function CompanySettingsPage() {
         </p>
 
         <label className="modal-label">Currency value of 1 point when redeemed</label>
-        <input
-          className="modal-input"
-          type="number"
-          step="0.01"
-          value={form.points_redeem_value}
-          onChange={(e) => handleChange('points_redeem_value', e.target.value)}
-        />
+        <MoneyInput className="modal-input" value={form.points_redeem_value} onChange={(v) => handleChange('points_redeem_value', v)} currency={form.currency_code} />
         <p className="modal-hint">E.g. 1 means 1 point covers 1 unit of currency when a customer pays with Loyalty Credits.</p>
 
         <button type="submit" className="small-btn" style={{ marginTop: '1rem' }}>Save</button>
+        {error && <p className="modal-error">{error}</p>}
         {saved && <span className="saved-msg" style={{ marginLeft: '0.6rem' }}>Saved.</span>}
       </form>
     </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MoneyInput from '../MoneyInput';
 import { getCustomer, listCustomerLedger, listLoyaltyLedger, recordPayment, updateCustomer, setCustomerCreditLimit } from '../../db/customers';
 import { getCompanySettings } from '../../db/companySettings';
 import { getCurrentBranchId, getCurrentUser, isElevated } from '../../db/session';
@@ -48,7 +49,7 @@ export default function CustomerLedger({ customerId, onBack, onChanged }) {
     setError(''); setLimitMsg('');
     try {
       await setCustomerCreditLimit(customerId, limitInput);
-      setLimitMsg(limitInput === '' ? 'Limit removed - this customer has no credit limit.' : 'Credit limit saved.');
+      setLimitMsg((limitInput === '' || limitInput === null) ? 'Limit removed - this customer has no credit limit.' : 'Credit limit saved.');
       onChanged();
     } catch (err) {
       setError(err.message);
@@ -122,7 +123,7 @@ export default function CustomerLedger({ customerId, onBack, onChanged }) {
           </p>
           {isElevated(getCurrentUser()?.role) && (
             <form onSubmit={handleSaveLimit} className="form-row">
-              <input type="number" min="0" step="0.01" placeholder="No limit" value={limitInput} onChange={(e) => setLimitInput(e.target.value)} />
+              <MoneyInput placeholder="No limit" value={limitInput} onChange={(v) => setLimitInput(v)} />
               <button type="submit" className="small-btn">Set credit limit</button>
               <span className="modal-hint">Leave blank for no limit. Only an Owner or Admin can change this.</span>
             </form>
@@ -154,14 +155,7 @@ export default function CustomerLedger({ customerId, onBack, onChanged }) {
             </p>
           )}
           <div className="form-row">
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Amount received"
-              value={paymentAmount}
-              onChange={(e) => setPaymentAmount(e.target.value)}
-              required
-            />
+            <MoneyInput placeholder="Amount received" value={paymentAmount} onChange={(v) => setPaymentAmount(v)} required />
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
               {PAYMENT_METHODS.map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
@@ -194,8 +188,8 @@ export default function CustomerLedger({ customerId, onBack, onChanged }) {
                     <td>{new Date(entry.created_at).toLocaleString()}</td>
                     <td>{entry.type === 'earn' ? 'Earned' : entry.type === 'redeem' ? 'Redeemed' : 'Adjustment'}</td>
                     <td>{entry.note || '—'}</td>
-                    <td className={entry.type === 'earn' ? 'ledger-credit' : 'ledger-debit'}>
-                      {entry.type === 'earn' ? '+' : '-'}{entry.points}
+                    <td className={(entry.type === 'redeem' ? -entry.points : entry.points) >= 0 ? 'ledger-credit' : 'ledger-debit'}>
+                      {(entry.type === 'redeem' ? -entry.points : entry.points) >= 0 ? '+' : '-'}{Math.abs(entry.points)}
                     </td>
                     <td>{entry.balance_after}</td>
                   </tr>
@@ -230,8 +224,8 @@ export default function CustomerLedger({ customerId, onBack, onChanged }) {
                 <td>{entry.payment_method || '—'}</td>
                 <td>{entry.note || '—'}</td>
                 <td>{entry.created_by_name || '—'}</td>
-                <td className={entry.type === 'payment' ? 'ledger-credit' : 'ledger-debit'}>
-                  {entry.type === 'payment' ? '-' : '+'}{formatMoney(entry.amount, currencyCode)}
+                <td className={(entry.type === 'payment' ? -entry.amount : entry.amount) <= 0 ? 'ledger-credit' : 'ledger-debit'}>
+                  {(entry.type === 'payment' ? -entry.amount : entry.amount) <= 0 ? '-' : '+'}{formatMoney(Math.abs(entry.amount), currencyCode)}
                 </td>
                 <td>{formatMoney(entry.balance_after, currencyCode)}</td>
               </tr>

@@ -11,6 +11,7 @@
 
 import { query, run } from './database';
 import { newId } from './id';
+import { roundHalfUp, nonNegMinor } from './money';
 
 export const PARENT_VARIETY_NAMES = ['Piece', 'Roll', 'Bundle', 'Dozen', 'Packet', 'Carton'];
 
@@ -27,8 +28,9 @@ export function isHalfVariety(name) {
   return Object.prototype.hasOwnProperty.call(HALF_TO_PARENT, name);
 }
 
+// A computed price (such as half of an odd amount) rounded to a whole minor unit, half away from zero.
 export function roundPrice(n) {
-  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  return roundHalfUp(Number(n));
 }
 
 export function roundQty(n) {
@@ -103,7 +105,7 @@ export async function updateParentVariety(varietyId, { qty, price }) {
 
   await run(`UPDATE product_varieties SET qty = ?, price = ? WHERE id = ?`, [
     safeQty,
-    roundPrice(price),
+    nonNegMinor(price, 'Price'),
     varietyId,
   ]);
 
@@ -127,7 +129,7 @@ export async function updateParentVariety(varietyId, { qty, price }) {
 export async function overrideHalfVariety(varietyId, { qty, price }) {
   await run(
     `UPDATE product_varieties SET qty = ?, price = ?, is_manual_override = 1 WHERE id = ?`,
-    [roundQty(qty), roundPrice(price), varietyId]
+    [roundQty(qty), nonNegMinor(price, 'Price'), varietyId]
   );
 }
 

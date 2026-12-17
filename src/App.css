@@ -865,3 +865,6 @@ header h1 { margin-bottom: 0.25rem; font-size: 1.4rem; }
 }
 .account-modal { width: 420px; max-height: 90vh; overflow-y: auto; }
 .account-modal h4 { margin: 0.6rem 0 0.2rem; }
+
+/* --- Returns --- */
+.return-dialog { width: 720px; max-width: 95vw; max-height: 90vh; overflow-y: auto; }

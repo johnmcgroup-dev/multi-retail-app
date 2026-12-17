@@ -33,8 +33,8 @@ export async function requestPersistentStorage() {
 }
 
 // Hands the bytes to the browser as a file download.
-export function downloadBytes(bytes, filename) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+export function downloadBytes(bytes, filename, type = 'application/octet-stream') {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;

@@ -5,7 +5,7 @@ import { getCurrentTenantId, getCurrentUser, getCurrentBranchId, canAccessPage }
 // Every product query selects these columns (NOT products.quantity, which is
 // a legacy column) plus a stock figure computed from branch_stock.
 export const PRODUCT_COLUMNS =
-  'p.id, p.tenant_id, p.name, p.barcode, p.sku, p.category_id, p.base_price, p.cost_price, p.image_id, p.created_at, p.updated_at, p.deleted_at';
+  'p.id, p.tenant_id, p.name, p.barcode, p.sku, p.category_id, p.base_price, p.cost_price, p.image_id, p.reorder_level, p.created_at, p.updated_at, p.deleted_at';
 
 // SQL fragment giving a product's stock as `quantity`: at one branch when a
 // branch id is given, or summed over every branch when it is null.

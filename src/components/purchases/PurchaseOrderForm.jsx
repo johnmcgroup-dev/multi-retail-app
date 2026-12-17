@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import MoneyInput from '../MoneyInput';
+import { mulMinor } from '../../db/money';
 import { listSuppliers, createPurchaseOrder } from '../../db/purchases';
 import { listVarietiesForProduct } from '../../db/varieties';
 import { listBranches } from '../../db/branches';
@@ -8,7 +10,6 @@ import { formatMoney } from '../../db/currency';
 import ProductSearchPicker from './ProductSearchPicker';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 let lineKey = 1;
 
 export default function PurchaseOrderForm({ onCreated, onCancel }) {
@@ -46,18 +47,18 @@ export default function PurchaseOrderForm({ onCreated, onCancel }) {
     const stdPerBase = product.cost_price ?? null;
     setLines((ls) => [...ls, {
       key: lineKey++, productId: product.id, productName: product.name, varietyId: unit.id,
-      quantity: '1', unitCost: stdPerBase == null ? '' : String(round2(stdPerBase * unit.qty)),
+      quantity: '1', unitCost: stdPerBase == null ? null : mulMinor(stdPerBase, unit.qty),
       stdPerBase, costAuto: stdPerBase != null,
     }]);
   }
 
   function changeUnit(line, varietyId) {
     const unit = usableUnits(line.productId).find((v) => v.id === varietyId);
-    const recost = line.costAuto && line.stdPerBase != null && unit ? { unitCost: String(round2(line.stdPerBase * unit.qty)) } : {};
+    const recost = line.costAuto && line.stdPerBase != null && unit ? { unitCost: mulMinor(line.stdPerBase, unit.qty) } : {};
     update(line.key, { varietyId, ...recost });
   }
 
-  const total = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
+  const total = lines.reduce((sum, l) => sum + mulMinor(Number(l.unitCost) || 0, Number(l.quantity) || 0), 0);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -139,8 +140,8 @@ export default function PurchaseOrderForm({ onCreated, onCancel }) {
                   </select>
                 </td>
                 <td><input type="number" min="0.01" step="0.01" className="modal-input" value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} required /></td>
-                <td><input type="number" min="0" step="0.01" className="modal-input" value={l.unitCost} onChange={(e) => update(l.key, { unitCost: e.target.value, costAuto: false })} required /></td>
-                <td>{formatMoney((Number(l.quantity) || 0) * (Number(l.unitCost) || 0), currencyCode)}</td>
+                <td><MoneyInput className="modal-input" value={l.unitCost} onChange={(v) => update(l.key, { unitCost: v, costAuto: false })} required /></td>
+                <td>{formatMoney(mulMinor(Number(l.unitCost) || 0, Number(l.quantity) || 0), currencyCode)}</td>
                 <td><button type="button" className="link-btn danger" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>Remove</button></td>
               </tr>
             ))}

@@ -2,6 +2,7 @@ import { query, run, runBatch } from './database';
 import { newId } from './id';
 import { getCurrentTenantId, getCurrentBranchId, getDefaultBranchId, getCurrentUser, isElevated } from './session';
 import { getCompanySettings } from './companySettings';
+import { assertMinor, nonNegMinor } from './money';
 
 const WALKIN_NAME = 'Walk-in Customer';
 
@@ -76,10 +77,6 @@ export function listCustomerLedger(customerId) {
   );
 }
 
-function round2(n) {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
-
 // Builds (but does NOT run) the two writes behind one money movement on a
 // customer's account: the balance change and its ledger line. Returning
 // statements instead of running them is what lets a whole sale - stock,
@@ -88,12 +85,14 @@ function round2(n) {
 // entries by feeding each result's `balanceAfter` into the next).
 export function ledgerStatements({ customerId, balanceBefore, type, amount, note, saleId = null, paymentMethod = null, branchId = null }) {
   const tenantId = getCurrentTenantId();
-  const delta = type === 'payment' ? -amount : amount; // payments reduce what they owe
-  const balanceAfter = round2(balanceBefore + delta);
+  // payments reduce what they owe; an adjustment carries its own sign (a return is negative)
+  assertMinor(amount, 'Amount');
+  const delta = type === 'payment' ? -amount : amount;
+  const balanceAfter = balanceBefore + delta; // whole minor units: exact
   return {
     balanceAfter,
     statements: [
-      { sql: `UPDATE customers SET balance = ROUND(balance + ?, 2) WHERE id = ? AND tenant_id = ?`, params: [delta, customerId, tenantId] },
+      { sql: `UPDATE customers SET balance = balance + ? WHERE id = ? AND tenant_id = ?`, params: [delta, customerId, tenantId] },
       {
         sql: `INSERT INTO customer_ledger (id, tenant_id, branch_id, customer_id, sale_id, type, amount, balance_after, payment_method, note, created_by)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -131,6 +130,7 @@ export function loyaltyStatements({ customerId, pointsBefore, type, points, note
 export async function recordPayment(customerId, amount, note = '', paymentMethod = 'cash') {
   const amt = Number(amount);
   if (!(amt > 0)) throw new Error('Payment amount must be greater than zero.');
+  assertMinor(amt, 'Payment amount');
   const customer = getCustomer(customerId);
   if (!customer || customer.tenant_id !== getCurrentTenantId()) throw new Error('Customer not found.');
 
@@ -162,8 +162,7 @@ export async function setCustomerCreditLimit(customerId, limit) {
 
   let value = null;
   if (limit !== '' && limit !== null && limit !== undefined) {
-    value = Number(limit);
-    if (!(value >= 0)) throw new Error('Credit limit cannot be negative.');
+    value = nonNegMinor(limit, 'Credit limit');
   }
   await run(`UPDATE customers SET credit_limit = ? WHERE id = ? AND tenant_id = ?`, [value, customerId, getCurrentTenantId()]);
 }

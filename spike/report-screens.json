@@ -1,0 +1,326 @@
+{
+  "summary": {
+    "screens": 51,
+    "withDataCalls": 39,
+    "totalCalls": 137,
+    "S": 9,
+    "M": 28,
+    "L": 2,
+    "biggest": [
+      "src/App.jsx (17 calls)",
+      "src/components/expenses/ReportsPage.jsx (11 calls)",
+      "src/components/ProductDetail.jsx (7 calls)",
+      "src/components/customers/CustomerLedger.jsx (7 calls)",
+      "src/components/users/UsersPage.jsx (7 calls)",
+      "src/components/expenses/ExpensesPage.jsx (6 calls)"
+    ]
+  },
+  "rows": [
+    {
+      "file": "src/App.jsx",
+      "calls": 17,
+      "handlers": 13,
+      "size": "L"
+    },
+    {
+      "file": "src/components/expenses/ReportsPage.jsx",
+      "calls": 11,
+      "handlers": 2,
+      "size": "L"
+    },
+    {
+      "file": "src/components/ProductDetail.jsx",
+      "calls": 7,
+      "handlers": 2,
+      "size": "M"
+    },
+    {
+      "file": "src/components/customers/CustomerLedger.jsx",
+      "calls": 7,
+      "handlers": 15,
+      "size": "M"
+    },
+    {
+      "file": "src/components/users/UsersPage.jsx",
+      "calls": 7,
+      "handlers": 11,
+      "size": "M"
+    },
+    {
+      "file": "src/components/expenses/ExpensesPage.jsx",
+      "calls": 6,
+      "handlers": 18,
+      "size": "M"
+    },
+    {
+      "file": "src/components/branches/TransfersPage.jsx",
+      "calls": 5,
+      "handlers": 9,
+      "size": "M"
+    },
+    {
+      "file": "src/components/invoice/SalesHistoryPage.jsx",
+      "calls": 5,
+      "handlers": 3,
+      "size": "M"
+    },
+    {
+      "file": "src/components/purchases/PurchaseOrderForm.jsx",
+      "calls": 5,
+      "handlers": 9,
+      "size": "M"
+    },
+    {
+      "file": "src/components/importexport/ImportExportPage.jsx",
+      "calls": 4,
+      "handlers": 10,
+      "size": "M"
+    },
+    {
+      "file": "src/components/invoice/Invoice.jsx",
+      "calls": 4,
+      "handlers": 1,
+      "size": "M"
+    },
+    {
+      "file": "src/components/invoice/ReturnDialog.jsx",
+      "calls": 4,
+      "handlers": 9,
+      "size": "M"
+    },
+    {
+      "file": "src/components/pos/CartLineEditModal.jsx",
+      "calls": 4,
+      "handlers": 6,
+      "size": "M"
+    },
+    {
+      "file": "src/components/pos/CartPanel.jsx",
+      "calls": 4,
+      "handlers": 15,
+      "size": "M"
+    },
+    {
+      "file": "src/components/purchases/SupplierLedger.jsx",
+      "calls": 4,
+      "handlers": 8,
+      "size": "M"
+    },
+    {
+      "file": "src/components/branches/BranchSwitcher.jsx",
+      "calls": 3,
+      "handlers": 0,
+      "size": "S"
+    },
+    {
+      "file": "src/components/pos/POSPage.jsx",
+      "calls": 3,
+      "handlers": 11,
+      "size": "M"
+    },
+    {
+      "file": "src/components/pos/VarietyPickerModal.jsx",
+      "calls": 3,
+      "handlers": 3,
+      "size": "S"
+    },
+    {
+      "file": "src/components/purchases/PurchaseOrderDetail.jsx",
+      "calls": 3,
+      "handlers": 10,
+      "size": "M"
+    },
+    {
+      "file": "src/components/purchases/PurchaseOrdersPage.jsx",
+      "calls": 3,
+      "handlers": 2,
+      "size": "S"
+    },
+    {
+      "file": "src/components/purchases/SuppliersPage.jsx",
+      "calls": 3,
+      "handlers": 7,
+      "size": "M"
+    },
+    {
+      "file": "src/components/ProductCodes.jsx",
+      "calls": 2,
+      "handlers": 7,
+      "size": "M"
+    },
+    {
+      "file": "src/components/ProductList.jsx",
+      "calls": 2,
+      "handlers": 0,
+      "size": "S"
+    },
+    {
+      "file": "src/components/branches/BranchesPage.jsx",
+      "calls": 2,
+      "handlers": 6,
+      "size": "M"
+    },
+    {
+      "file": "src/components/customers/CustomersPage.jsx",
+      "calls": 2,
+      "handlers": 6,
+      "size": "M"
+    },
+    {
+      "file": "src/components/lowstock/LowStockPage.jsx",
+      "calls": 2,
+      "handlers": 0,
+      "size": "S"
+    },
+    {
+      "file": "src/components/pos/AddStockModal.jsx",
+      "calls": 2,
+      "handlers": 9,
+      "size": "M"
+    },
+    {
+      "file": "src/components/purchases/ProductSearchPicker.jsx",
+      "calls": 2,
+      "handlers": 5,
+      "size": "M"
+    },
+    {
+      "file": "src/components/CategoriesPage.jsx",
+      "calls": 1,
+      "handlers": 8,
+      "size": "M"
+    },
+    {
+      "file": "src/components/CompanySettingsPage.jsx",
+      "calls": 1,
+      "handlers": 3,
+      "size": "S"
+    },
+    {
+      "file": "src/components/ProductEditForm.jsx",
+      "calls": 1,
+      "handlers": 10,
+      "size": "M"
+    },
+    {
+      "file": "src/components/VarietyEditor.jsx",
+      "calls": 1,
+      "handlers": 5,
+      "size": "M"
+    },
+    {
+      "file": "src/components/auth/AccountModal.jsx",
+      "calls": 1,
+      "handlers": 11,
+      "size": "M"
+    },
+    {
+      "file": "src/components/auth/AuthScreen.jsx",
+      "calls": 1,
+      "handlers": 13,
+      "size": "M"
+    },
+    {
+      "file": "src/components/auth/TenantPicker.jsx",
+      "calls": 1,
+      "handlers": 0,
+      "size": "S"
+    },
+    {
+      "file": "src/components/expenses/ExpenseCategoriesPage.jsx",
+      "calls": 1,
+      "handlers": 7,
+      "size": "M"
+    },
+    {
+      "file": "src/components/lowstock/LowStockBadge.jsx",
+      "calls": 1,
+      "handlers": 0,
+      "size": "S"
+    },
+    {
+      "file": "src/components/pos/CustomerSelect.jsx",
+      "calls": 1,
+      "handlers": 5,
+      "size": "M"
+    },
+    {
+      "file": "src/components/pos/POSSearchBox.jsx",
+      "calls": 1,
+      "handlers": 4,
+      "size": "S"
+    },
+    {
+      "file": "src/components/ProductForm.jsx",
+      "calls": 0,
+      "handlers": 10,
+      "size": "none"
+    },
+    {
+      "file": "src/components/auth/NewPasswordScreen.jsx",
+      "calls": 0,
+      "handlers": 5,
+      "size": "none"
+    },
+    {
+      "file": "src/components/auth/PasswordField.jsx",
+      "calls": 0,
+      "handlers": 1,
+      "size": "none"
+    },
+    {
+      "file": "src/components/auth/RecoveryCodeDisplay.jsx",
+      "calls": 0,
+      "handlers": 3,
+      "size": "none"
+    },
+    {
+      "file": "src/components/auth/RecoveryScreen.jsx",
+      "calls": 0,
+      "handlers": 8,
+      "size": "none"
+    },
+    {
+      "file": "src/components/auth/SuperAdminBootstrap.jsx",
+      "calls": 0,
+      "handlers": 8,
+      "size": "none"
+    },
+    {
+      "file": "src/components/auth/VerifyEmailScreen.jsx",
+      "calls": 0,
+      "handlers": 7,
+      "size": "none"
+    },
+    {
+      "file": "src/components/backup/BackupPage.jsx",
+      "calls": 0,
+      "handlers": 11,
+      "size": "none"
+    },
+    {
+      "file": "src/components/images/ImagePicker.jsx",
+      "calls": 0,
+      "handlers": 5,
+      "size": "none"
+    },
+    {
+      "file": "src/components/images/ImageThumb.jsx",
+      "calls": 0,
+      "handlers": 2,
+      "size": "none"
+    },
+    {
+      "file": "src/components/images/WebcamCapture.jsx",
+      "calls": 0,
+      "handlers": 3,
+      "size": "none"
+    },
+    {
+      "file": "src/components/scanner/CameraScanner.jsx",
+      "calls": 0,
+      "handlers": 3,
+      "size": "none"
+    }
+  ]
+}

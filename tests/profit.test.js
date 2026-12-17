@@ -159,7 +159,7 @@ describe('profit reports', () => {
     const riceQty = avgAt(rice, main.id).quantity;
     const beansQty = avgAt(beans, main.id).quantity; // 5 left, valued at the 50 cost price
     const v = getStockValue();
-    expect(v.value).toBeCloseTo(riceQty * avgAt(rice, main.id).avg_cost + beansQty * 50, 4);
+    expect(v.value).toBe(Math.round(riceQty * avgAt(rice, main.id).avg_cost) + beansQty * 50); // each line rounded once
     expect(v.unknownUnits).toBe(0);
   });
 
@@ -174,7 +174,7 @@ describe('profit reports', () => {
     expect(getCostOfGoodsSold().cogs).toBe(0);
     expect(getSalesRevenue()).toBe(0);
     const lekkiValue = getStockValue().value;
-    expect(lekkiValue).toBeCloseTo(40 * avgAt(rice, lekki.id).avg_cost, 4);
+    expect(lekkiValue).toBe(Math.round(40 * avgAt(rice, lekki.id).avg_cost));
     setViewingBranchId(null);
     const rows = Object.fromEntries(getBranchBreakdown().map((r) => [r.branch_name, r]));
     expect(rows['Main Branch'].revenue).toBe(1800);
@@ -189,7 +189,7 @@ describe('profit reports', () => {
     await joinVerified({ code, name: 'Lola', email: 'lola@a.com' });
     expect(getCostOfGoodsSold().cogs).toBe(0);
     expect(getProfitByProduct()).toHaveLength(0);
-    expect(getStockValue().value).toBeCloseTo(40 * avgAt(rice, lekki.id).avg_cost, 4);
+    expect(getStockValue().value).toBe(Math.round(40 * avgAt(rice, lekki.id).avg_cost));
 
     await signUpVerified({ tenantName: 'Beta', name: 'Bob', email: 'bob@b.com' });
     expect(getStockValue()).toEqual({ value: 0, unknownUnits: 0 });

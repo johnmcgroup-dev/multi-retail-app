@@ -1,0 +1,11 @@
+{
+  "name": "spike",
+  "private": true,
+  "type": "module",
+  "description": "Technical spike: the data layer converted to async + PostgreSQL. Not part of the app.",
+  "devDependencies": {
+    "@electric-sql/pglite": "latest",
+    "acorn": "^8.14.0",
+    "magic-string": "^0.30.0"
+  }
+}

@@ -8,7 +8,10 @@ import { bytesToHex } from '@noble/hashes/utils';
 // The header lists every part with its length and a SHA-256 fingerprint, so a
 // damaged, cut-off or edited file is detected before anything is restored.
 
-export const BACKUP_FORMAT = 1;
+// Format 2: money is stored in whole minor units. An older app version refuses format 2 rather than misread amounts;
+// this version still restores format 1 (its data is converted when the app next starts).
+export const BACKUP_FORMAT = 2;
+const SUPPORTED_FORMATS = [1, 2];
 const MAGIC = new TextEncoder().encode('STOCKBK1');
 const fingerprint = (bytes) => bytesToHex(sha256(bytes));
 const damaged = (why) => new Error(`This backup file is damaged (${why}). It was not restored.`);
@@ -45,7 +48,7 @@ export function decodeBackup(input) {
   try { header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + headerLength))); } catch { throw damaged('its header is unreadable'); }
 
   if (header.format > BACKUP_FORMAT) throw new Error('This backup was made by a newer version of the app. Update the app first, then restore it.');
-  if (header.format !== BACKUP_FORMAT || !Array.isArray(header.parts) || header.parts[0]?.kind !== 'database') throw new Error('This backup file is in a format this app does not recognise.');
+  if (!SUPPORTED_FORMATS.includes(header.format) || !Array.isArray(header.parts) || header.parts[0]?.kind !== 'database') throw new Error('This backup file is in a format this app does not recognise.');
 
   const total = header.parts.reduce((sum, p) => sum + p.length, 0);
   if (12 + headerLength + total !== bytes.length) throw damaged('it is incomplete or has extra data');

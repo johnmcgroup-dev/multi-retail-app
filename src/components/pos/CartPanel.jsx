@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import MoneyInput from '../MoneyInput';
 import { cartTotal, updateCartItemQuantity, removeCartItem, clearCart, completeSale } from '../../db/cart';
 import { listCustomers, ensureWalkInCustomer } from '../../db/customers';
 import { getCompanySettings } from '../../db/companySettings';
@@ -47,7 +48,7 @@ export default function CartPanel({ items, onChanged, onSaleCompleted }) {
   // the include-outstanding toggle, or the cart total changes - the person
   // can still manually lower it for a partial payment.
   useEffect(() => {
-    if (!isWalkin) setAmountPaid(String(totalDue));
+    if (!isWalkin) setAmountPaid(totalDue); // whole minor units
   }, [totalDue, selectedCustomerId, includeOutstanding]);
 
   // Switching customers resets the toggle back to "include" by default, per
@@ -94,9 +95,10 @@ export default function CartPanel({ items, onChanged, onSaleCompleted }) {
     setCreditBlocked('');
     setCompleting(true);
     try {
+      if (!isWalkin && Number.isNaN(amountPaid)) { setError('Enter a valid amount paid, for example 1250.50.'); return; }
       const saleId = await completeSale({
         customerId: selectedCustomerId,
-        amountPaid: isWalkin ? null : Number(amountPaid),
+        amountPaid: isWalkin ? null : (amountPaid ?? 0),
         includeOutstanding: applyOldBalance,
         paymentMethod: isWalkin ? (paymentMethod === 'loyalty' ? 'cash' : paymentMethod) : paymentMethod,
         overrideCreditLimit,
@@ -116,7 +118,7 @@ export default function CartPanel({ items, onChanged, onSaleCompleted }) {
     }
   }
 
-  const paidNum = amountPaid === '' ? 0 : Number(amountPaid);
+  const paidNum = amountPaid === '' || amountPaid == null || Number.isNaN(amountPaid) ? 0 : amountPaid;
   const remainingAfterPayment = totalDue - paidNum;
   // How this payment splits between old debt and the new sale, for the preview line.
   const towardOldBalance = applyOldBalance ? Math.min(paidNum, oldBalance) : 0;
@@ -234,13 +236,7 @@ export default function CartPanel({ items, onChanged, onSaleCompleted }) {
           <label className="modal-label">
             Amount Paid {applyOldBalance ? `(Total Due: ${formatMoney(totalDue, company.currency_code)}, includes previous balance)` : ''}
           </label>
-          <input
-            type="number"
-            step="0.01"
-            className="modal-input"
-            value={amountPaid}
-            onChange={(e) => setAmountPaid(e.target.value)}
-          />
+          <MoneyInput className="modal-input" value={amountPaid} onChange={(v) => setAmountPaid(v)} />
           {saleOutstandingPreview > 0.004 && (
             <p className="modal-hint credit-hint">
               {formatMoney(saleOutstandingPreview, company.currency_code)} of this sale will be added to {selectedCustomer?.name}'s outstanding balance.

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MoneyInput from './MoneyInput';
 
 export default function ProductForm({ categories, onAdd, stockEnabled = true }) {
   const [name, setName] = useState('');
@@ -8,14 +9,15 @@ export default function ProductForm({ categories, onAdd, stockEnabled = true }) 
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
+  const [reorderLevel, setReorderLevel] = useState('');
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
-    await onAdd({ name: name.trim(), barcode, sku, categoryId, quantity, base_price: price, cost_price: costPrice });
-    setName(''); setBarcode(''); setSku(''); setCategoryId(''); setQuantity(''); setPrice(''); setCostPrice('');
+    await onAdd({ name: name.trim(), barcode, sku, categoryId, quantity, base_price: price, cost_price: costPrice, reorder_level: reorderLevel });
+    setName(''); setBarcode(''); setSku(''); setCategoryId(''); setQuantity(''); setPrice(''); setCostPrice(''); setReorderLevel('');
     setSaving(false);
   }
 
@@ -37,8 +39,9 @@ export default function ProductForm({ categories, onAdd, stockEnabled = true }) 
           type="number" value={quantity} disabled={!stockEnabled}
           onChange={(e) => setQuantity(e.target.value)}
         />
-        <input placeholder="Base Price" type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
-        <input placeholder="Cost price / Piece (optional)" type="number" step="0.01" min="0" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
+        <MoneyInput placeholder="Base Price" value={price} onChange={(v) => setPrice(v)} />
+        <MoneyInput placeholder="Cost price / Piece (optional)" value={costPrice} onChange={(v) => setCostPrice(v)} />
+        <input placeholder="Warn me at (Pieces, optional)" type="number" step="any" min="0" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} />
         <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add Product'}</button>
       </div>
       {!stockEnabled && (

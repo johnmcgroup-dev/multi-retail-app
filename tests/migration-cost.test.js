@@ -78,3 +78,18 @@ describe('upgrading a database that already has purchase deliveries', () => {
     expect(query(`SELECT avg_cost FROM branch_stock WHERE product_id = 'p1'`)[0].avg_cost).toBeCloseTo(83.3333333, 4);
   });
 });
+
+describe('upgrading for returns', () => {
+  it('adds the line-size column and the returns tables', () => {
+    const cols = (t) => query(`PRAGMA table_info(${t})`).map((c) => c.name);
+    expect(cols('sale_items')).toContain('base_units');
+    expect(cols('sale_returns')).toEqual(expect.arrayContaining(['refund_total', 'to_balance', 'money_back']));
+    expect(cols('sale_return_items')).toContain('restocked');
+  });
+});
+
+describe('upgrading for low-stock warnings', () => {
+  it('adds the reorder-level column, empty for existing products', () => {
+    expect(query(`PRAGMA table_info(products)`).map((c) => c.name)).toContain('reorder_level');
+  });
+});

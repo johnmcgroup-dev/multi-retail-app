@@ -6,6 +6,7 @@ import 'fake-indexeddb/auto';
 import { vi } from 'vitest';
 import path from 'node:path';
 import { __setIterationsForTests } from '../src/db/passwords';
+import { __setDefaultCurrencyForTests } from '../src/db/companySettings';
 
 const store = new Map();
 globalThis.localStorage = {
@@ -24,3 +25,7 @@ vi.mock('sql.js', async () => {
 
 // Password hashing is deliberately slow in real use; keep the tests fast.
 __setIterationsForTests(1000);
+
+// Money is stored in whole minor units. Yen has no smaller unit, so every amount in the existing tests keeps its
+// meaning; dedicated tests cover two- and three-decimal currencies.
+__setDefaultCurrencyForTests('JPY');

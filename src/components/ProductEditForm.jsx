@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MoneyInput from './MoneyInput';
 import { updateProduct } from '../db/products';
 import { getCurrentBranchId } from '../db/session';
 
@@ -10,13 +11,14 @@ export default function ProductEditForm({ product, categories, onSaved, onCancel
   const [quantity, setQuantity] = useState(product.quantity);
   const [basePrice, setBasePrice] = useState(product.base_price);
   const [costPrice, setCostPrice] = useState(product.cost_price ?? '');
+  const [reorderLevel, setReorderLevel] = useState(product.reorder_level ?? '');
   const [saving, setSaving] = useState(false);
   const branchSelected = !!getCurrentBranchId();
 
   async function handleSave(e) {
     e.preventDefault();
     setSaving(true);
-    await updateProduct(product.id, { name, barcode, sku, categoryId, quantity, base_price: basePrice, cost_price: costPrice });
+    await updateProduct(product.id, { name, barcode, sku, categoryId, quantity, base_price: basePrice, cost_price: costPrice, reorder_level: reorderLevel });
     setSaving(false);
     onSaved();
   }
@@ -36,9 +38,13 @@ export default function ProductEditForm({ product, categories, onSaved, onCancel
           placeholder="Stock at this branch" type="number" value={quantity} disabled={!branchSelected}
           onChange={(e) => setQuantity(e.target.value)}
         />
-        <input placeholder="Base Price" type="number" step="0.01" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} />
-        <input placeholder="Cost price / Piece" type="number" step="0.01" min="0" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
+        <MoneyInput placeholder="Base Price" value={basePrice} onChange={(v) => setBasePrice(v)} />
+        <MoneyInput placeholder="Cost price / Piece" value={costPrice} onChange={(v) => setCostPrice(v)} />
+        <input placeholder="Warn me at (Pieces)" type="number" step="any" min="0" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} />
       </div>
+      <p className="modal-hint">
+        "Warn me at" is the stock level, in Pieces, at or under which each branch is listed on the Low Stock page. Leave it empty for no warning; 0 means warn only when it runs out.
+      </p>
       <p className="modal-hint">
         Cost price is what one Piece costs you. It is used for profit figures until purchase orders give a real average cost.
       </p>

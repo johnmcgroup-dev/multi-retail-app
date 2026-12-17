@@ -1,5 +1,6 @@
 import { getCompanySettings } from '../db/companySettings';
 import ImageThumb from './images/ImageThumb';
+import { getCurrentBranchId } from '../db/session';
 import { formatMoney } from '../db/currency';
 
 export default function ProductList({ products, onDelete, onOpen }) {
@@ -34,7 +35,12 @@ export default function ProductList({ products, onDelete, onOpen }) {
             <td>{p.category_name || '—'}</td>
             <td>{p.barcode || '—'}</td>
             <td>{p.sku || '—'}</td>
-            <td>{p.quantity}</td>
+            <td>
+              {p.quantity}
+              {getCurrentBranchId() && p.reorder_level != null && p.quantity <= p.reorder_level && (
+                <span className="setup-badge" title={`Low-stock level: ${p.reorder_level}`}>{p.quantity <= 0 ? 'out' : 'low'}</span>
+              )}
+            </td>
             <td>{formatMoney(p.base_price, currencyCode)}</td>
             <td><button className="link-btn danger" onClick={() => onDelete(p.id)}>Remove</button></td>
           </tr>

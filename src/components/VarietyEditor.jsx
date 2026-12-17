@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import MoneyInput from './MoneyInput';
 import {
   listVarietiesForProduct,
   updateParentVariety,
@@ -55,6 +56,7 @@ export default function VarietyEditor({ productId }) {
     if (!edits) return;
     const qty = edits.qty !== undefined ? edits.qty : variety.qty;
     const price = edits.price !== undefined ? edits.price : variety.price;
+    if (Number.isNaN(price)) { setSavedMessage('Enter a valid price, for example 1250.50 - nothing was saved.'); return; }
 
     if (isHalfVariety(variety.name)) {
       await overrideHalfVariety(variety.id, { qty, price });
@@ -127,12 +129,7 @@ export default function VarietyEditor({ productId }) {
                   )}
                 </td>
                 <td>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={draft[variety.id]?.price ?? variety.price}
-                    onChange={(e) => handleChange(variety, 'price', e.target.value)}
-                  />
+                  <MoneyInput value={draft[variety.id]?.price ?? variety.price} onChange={(v) => handleChange(variety, 'price', v)} />
                 </td>
                 <td className="variety-actions">
                   <button

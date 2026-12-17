@@ -24,18 +24,31 @@ export const CURRENCIES = [
   { code: 'PKR', symbol: 'Rs', decimals: 2, name: 'Pakistani Rupee' },
   { code: 'PHP', symbol: '₱', decimals: 2, name: 'Philippine Peso' },
   { code: 'IDR', symbol: 'Rp', decimals: 0, name: 'Indonesian Rupiah' },
+  { code: 'KWD', symbol: 'KWD', decimals: 3, name: 'Kuwaiti Dinar' },
+  { code: 'BHD', symbol: 'BHD', decimals: 3, name: 'Bahraini Dinar' },
+  { code: 'OMR', symbol: 'OMR', decimals: 3, name: 'Omani Rial' },
+  { code: 'JOD', symbol: 'JOD', decimals: 3, name: 'Jordanian Dinar' },
+  { code: 'TND', symbol: 'TND', decimals: 3, name: 'Tunisian Dinar' },
 ];
 
 export function getCurrencyMeta(code) {
   return CURRENCIES.find((c) => c.code === code) || { code, symbol: code || '$', decimals: 2, name: code };
 }
 
-// The one function every screen should use to display a money value -
-// keeps formatting (symbol, decimal places) consistent everywhere, and
-// means a tenant switching currency in Company Settings updates the whole
-// app immediately rather than only wherever a developer remembered to.
+// Whole minor units -> text such as "₦1250.50", "-₦0.05" or "¥1500".
+export function formatMinor(minor, code) {
+  const meta = getCurrencyMeta(code || 'USD');
+  const x = Number(minor) || 0;
+  const n = x < 0 ? -Math.round(-x) : Math.round(x); // an average cost can be a fraction of a minor unit: show the nearest whole one
+  const abs = Math.abs(n);
+  const f = 10 ** meta.decimals;
+  const whole = Math.trunc(abs / f);
+  const frac = String(abs % f).padStart(meta.decimals, '0');
+  return `${n < 0 ? '-' : ''}${meta.symbol}${whole}${meta.decimals ? `.${frac}` : ''}`;
+}
+
+// The one function every screen should use to display a money value - keeps formatting (symbol, decimal
+// places) consistent everywhere. The amount is in WHOLE MINOR UNITS (kobo, cents), as stored; see money.js.
 export function formatMoney(amount, currencyCode) {
-  const meta = getCurrencyMeta(currencyCode || 'USD');
-  const n = Number(amount) || 0;
-  return `${meta.symbol}${n.toFixed(meta.decimals)}`;
+  return formatMinor(amount, currencyCode || 'USD');
 }
